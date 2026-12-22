@@ -461,6 +461,36 @@ public class AvatarSpeech : MonoBehaviour
     [Tooltip("Seconds between capture/king comments (game start and end always speak).")]
     [Range(0f, 60f)] public float checkersCooldown = 8f;
 
+    // Mood lines can be built up from parts: an opener and/or a context tag
+    // around a line from the mood pools, e.g. "this slaps" -> "ngl this slaps tonight".
+    // Tags only appear when their info is known; shouted (ALL CAPS) lines get shouted parts.
+    // Tag placeholders: {name}, {weekday}, {part} (morning/afternoon/evening/night),
+    // {thispart} (this morning / tonight), {latehour} (only late at night),
+    // {count} (3+ songs this session), {session} (10+ minutes of music).
+    [Header("Phrase Building")]
+    [Tooltip("Chance a mood line gets built up instead of said as is.")]
+    [Range(0f, 1f)] public float buildChance = 0.35f;
+    public string[] calmOpeners =
+    {
+        "ok", "ngl", "honestly", "lowkey", "oh", "mm", "yo",
+    };
+    public string[] hypeOpeners =
+    {
+        "YO", "OK", "BRO", "NAH",
+    };
+    public string[] contextTags =
+    {
+        ", {name}", "for a {weekday} {part}", "on a {weekday}", "{thispart}",
+        "at {latehour}", "{count} songs in", "{session} in",
+    };
+    [Tooltip("Tags for lines said while nothing is playing.")]
+    public string[] silenceTags =
+    {
+        ", {name}", "{thispart}", "at {latehour}",
+    };
+    [Tooltip("Built lines longer than this fall back to the plain line.")]
+    [Range(20, 80)] public int maxBuiltLength = 40;
+
     [Header("Sleep")]
     public string[] yawnPhrases =
     {
@@ -636,6 +666,8 @@ public class AvatarSpeech : MonoBehaviour
 
         string phrase = PickPhrase(pool);
         if (phrase == null) return false;
+        if (IsMoodPool(pool) && Random.value < buildChance)
+            phrase = Build(phrase, pool == moods[(int)Mood.Silence].phrases ? silenceTags : contextTags);
 
         if (_isShowing) HideBubble();
         _bubble.Show(type, Fill(phrase));
@@ -706,10 +738,163 @@ public class AvatarSpeech : MonoBehaviour
     string Fill(string phrase)
     {
         if (phrase.IndexOf('{') < 0) return phrase;
+        var now = System.DateTime.Now;
+        int h   = now.Hour;
         return phrase
-            .Replace("{name}",  WelcomeScreen.ListenerName)
-            .Replace("{count}", _songCount.ToString())
-            .Replace("{hour}",  HourLabel(System.DateTime.Now.Hour));
+            .Replace("{name}",     WelcomeScreen.ListenerName)
+            .Replace("{count}",    _songCount.ToString())
+            .Replace("{hour}",     HourLabel(h))
+            .Replace("{latehour}", HourLabel(h))
+            .Replace("{weekday}",  now.DayOfWeek.ToString().ToLowerInvariant())
+            .Replace("{part}",     PartOfDay(h))
+            .Replace("{thispart}", PartOfDay(h) == "night" ? "tonight" : "this " + PartOfDay(h))
+            .Replace("{session}",  SessionLabel(_totalPlayTime));
+    }
+
+    static string PartOfDay(int h) =>
+        h >= 5  && h < 12 ? "morning"   :
+        h >= 12 && h < 17 ? "afternoon" :
+        h >= 17 && h < 21 ? "evening"   : "night";
+
+    static string SessionLabel(float seconds)
+    {
+        float m = seconds / 60f;
+        if (m < 55f) return Mathf.Max(5, Mathf.RoundToInt(m / 5f) * 5) + " minutes";
+        if (m < 90f) return "an hour";
+        return Mathf.RoundToInt(m / 60f) + " hours";
+    }
+
+    // ── Phrase building ───────────────────────────────────────────────────────
+
+    bool IsMoodPool(string[] pool)
+    {
+        foreach (var m in moods) if (m.phrases == pool) return true;
+        return false;
+    }
+
+    // Wraps a pool line with an opener and/or a context tag. Returns it unchanged
+    // when nothing fits, so the existing lines always still work on their own.
+    string Build(string core, string[] tags)
+    {
+        if (!HasLetters(core)) return core;   // "!!!", "..."
+
+        // Keep trailing punctuation at the very end: "what's next?" -> "what's next, Malik?"
+        int end = core.Length;
+        while (end > 0 && "!?.…".IndexOf(core[end - 1]) >= 0) end--;
+        string body  = core.Substring(0, end).TrimEnd();
+        string punct = core.Substring(end);
+        if (body.Length == 0) return core;
+
+        bool shout = IsShout(body);
+
+        string tag = null;
+        for (int i = 0; tags != null && i < tags.Length && tag == null; i++)
+        {
+            string t = Draw(tags);
+            if (t != null && TagFits(t, core)) tag = t;
+        }
+
+        string[] openers = shout ? hypeOpeners : calmOpeners;
+        string opener = Draw(openers);
+        if (opener != null && StartsWithAny(body, calmOpeners, hypeOpeners)) opener = null;   // no "ok ok I feel this"
+
+        // tag only / opener + tag / opener only
+        float r = Random.value;
+        bool useTag    = tag != null    && (r < 0.7f || opener == null);
+        bool useOpener = opener != null && (r >= 0.45f || tag == null);
+        if (!useTag && !useOpener) return core;
+
+        string tagText = useTag ? Fill(tag) : "";
+        if (useTag && !tagText.StartsWith(",")) tagText = " " + tagText;
+        // Filled here so shouting doesn't turn {name} into {NAME}.
+        string built = Fill((useOpener ? opener + " " : "") + body + tagText + punct);
+        if (shout) built = built.ToUpperInvariant();
+
+        return built.Length <= maxBuiltLength ? built : core;
+    }
+
+    bool TagFits(string tag, string core)
+    {
+        string lower = core.ToLowerInvariant();
+        if (tag.Contains("{name}")    && (!WelcomeScreen.HasName || lower.Contains("{name}"))) return false;
+        if (tag.Contains("{count}")   && _songCount < 3)        return false;
+        if (tag.Contains("{session}") && _totalPlayTime < 600f) return false;
+
+        bool timeTag = tag.Contains("{part}") || tag.Contains("{thispart}")
+                    || tag.Contains("{weekday}") || tag.Contains("{latehour}");
+        if (timeTag)
+        {
+            // Don't contradict a line that already has a time in it ("sunday morning feel").
+            foreach (var w in new[] { "morning", "night", "evening", "sunday", "late", "day" })
+                if (lower.Contains(w)) return false;
+        }
+        if (tag.Contains("{latehour}"))
+        {
+            int h = System.DateTime.Now.Hour;
+            if (h >= 5 && h < 23) return false;
+        }
+        return true;
+    }
+
+    // Shuffle-bag draw for parts (doesn't count as the last spoken line).
+    string Draw(string[] parts)
+    {
+        if (parts == null || parts.Length == 0) return null;
+        if (!_bags.TryGetValue(parts, out var bag) || bag.Count == 0)
+        {
+            bag = new System.Collections.Generic.List<string>(parts);
+            for (int i = bag.Count - 1; i > 0; i--)
+            {
+                int j = Random.Range(0, i + 1);
+                (bag[i], bag[j]) = (bag[j], bag[i]);
+            }
+            _bags[parts] = bag;
+        }
+        string pick = bag[bag.Count - 1];
+        bag.RemoveAt(bag.Count - 1);
+        return string.IsNullOrEmpty(pick) ? null : pick;
+    }
+
+    static bool HasLetters(string s)
+    {
+        foreach (char c in s) if (char.IsLetter(c)) return true;
+        return false;
+    }
+
+    static bool IsShout(string s)
+    {
+        int letters = 0;
+        foreach (char c in s)
+        {
+            if (!char.IsLetter(c)) continue;
+            if (char.IsLower(c)) return false;
+            letters++;
+        }
+        return letters >= 2;
+    }
+
+    static bool StartsWithAny(string body, params string[][] lists)
+    {
+        string first = body.Split(' ')[0].ToLowerInvariant();
+        foreach (var list in lists)
+            foreach (var w in list)
+                if (w != null && first == w.ToLowerInvariant()) return true;
+        return false;
+    }
+
+    [ContextMenu("Preview built phrases")]
+    void PreviewBuiltPhrases()
+    {
+        var sb = new System.Text.StringBuilder("Built phrase samples:\n");
+        foreach (var m in moods)
+            for (int i = 0; i < 4; i++)
+            {
+                string core  = PickPhrase(m.phrases);
+                if (core == null) continue;
+                string built = Build(core, m == moods[(int)Mood.Silence] ? silenceTags : contextTags);
+                sb.Append($"[{m.label}] {Fill(core)}  ->  {Fill(built)}\n");
+            }
+        Debug.Log(sb.ToString());
     }
 
     static string HourLabel(int h) =>
