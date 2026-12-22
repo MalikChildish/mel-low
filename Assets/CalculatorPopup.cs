@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 // Basic four-function calculator. Keys are buttons named "Key <id>"; Mel-Low chimes in now and then.
-public class CalculatorPopup : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+public class CalculatorPopup : MonoBehaviour
 {
     [SerializeField] TMP_Text     _display;
     [SerializeField] TMP_Text     _history;
@@ -31,7 +31,9 @@ public class CalculatorPopup : MonoBehaviour, IBeginDragHandler, IDragHandler, I
     {
         Wire();
         // Once dragged somewhere, it reopens there for the rest of the session.
-        ((RectTransform)transform).anchoredPosition = _moved ? Clamp(_lastPos) : position;
+        var drag = GetComponent<DraggablePopup>();
+        if (drag) drag.Place(position);
+        else      ((RectTransform)transform).anchoredPosition = position;
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
         IsOpen = true;
@@ -48,7 +50,6 @@ public class CalculatorPopup : MonoBehaviour, IBeginDragHandler, IDragHandler, I
     void OnDisable()
     {
         IsOpen = false;
-        _dragging = IsDragging = false;
         if (_kb != null) _kb.onTextInput -= OnChar;
         _kb = null;
     }
@@ -110,47 +111,6 @@ public class CalculatorPopup : MonoBehaviour, IBeginDragHandler, IDragHandler, I
         if (kb.backspaceKey.wasPressedThisFrame)                                      Press("DEL");
         if (kb.escapeKey.wasPressedThisFrame || kb.deleteKey.wasPressedThisFrame)     Press("C");
         if (kb.f9Key.wasPressedThisFrame)                                             Press("+/-");
-    }
-
-    // ── Dragging (grab the card anywhere except on a key) ────────────────────
-
-    public static bool IsDragging { get; private set; }
-    bool    _dragging;
-    bool    _moved;
-    Vector2 _lastPos;
-
-    public void OnBeginDrag(PointerEventData e)
-    {
-        var hit = e.pointerPressRaycast.gameObject;
-        _dragging  = !(hit && hit.GetComponentInParent<Button>());
-        IsDragging = _dragging;
-    }
-
-    public void OnDrag(PointerEventData e)
-    {
-        if (!_dragging) return;
-        var rt     = (RectTransform)transform;
-        var canvas = GetComponentInParent<Canvas>();
-        float scale = canvas ? canvas.scaleFactor : 1f;
-        rt.anchoredPosition = Clamp(rt.anchoredPosition + e.delta / scale);
-        _lastPos = rt.anchoredPosition;
-        _moved   = true;
-    }
-
-    public void OnEndDrag(PointerEventData e)
-    {
-        _dragging  = false;
-        IsDragging = false;
-    }
-
-    Vector2 Clamp(Vector2 p)
-    {
-        var rt = (RectTransform)transform;
-        var canvas = GetComponentInParent<Canvas>();
-        float scale = canvas ? canvas.scaleFactor : 1f;
-        float halfW = Screen.width  * 0.5f / scale - rt.sizeDelta.x * 0.5f - 10f;
-        float halfH = Screen.height * 0.5f / scale - rt.sizeDelta.y * 0.5f - 10f;
-        return new Vector2(Mathf.Clamp(p.x, -halfW, halfW), Mathf.Clamp(p.y, -halfH, halfH));
     }
 
     // ── Logic ─────────────────────────────────────────────────────────────────

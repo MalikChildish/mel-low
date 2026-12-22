@@ -38,6 +38,8 @@ public static class DoodleBaker
                 a.ApplyDoodleStyle();
             foreach (var c in Object.FindObjectsByType<CalculatorPopup>(FindObjectsInactive.Include))
                 c.ApplyDoodleStyle();
+            foreach (var k in Object.FindObjectsByType<CheckersPopup>(FindObjectsInactive.Include))
+                k.ApplyDoodleStyle();
         }
         finally
         {

@@ -409,6 +409,58 @@ public class AvatarSpeech : MonoBehaviour
     [Tooltip("Seconds between calculator comments.")]
     [Range(0f, 120f)] public float calculatorCooldown = 20f;
 
+    [Header("Checkers")]
+    public string[] checkersStartPhrases =
+    {
+        "ok let's play", "go easy on me", "{name}, you're going down", "I've been practicing",
+        "best of luck. you'll need it", "loser picks the next song", "ready when you are",
+        "you go first, I'll be nice",
+    };
+    [Tooltip("When Mel-Low starts (it lost the last game).")]
+    public string[] checkersMelFirstPhrases =
+    {
+        "I lost so I go first", "my turn to start", "revenge time", "ok this one's mine",
+        "rematch. I'm serious now",
+    };
+    public string[] checkersMelCapturePhrases =
+    {
+        "gotcha", "yoink", "mine now", "sorry not sorry", "that one's mine", "hehe",
+    };
+    public string[] checkersMelMultiJumpPhrases =
+    {
+        "double jump!!", "combo!", "did you see that??", "hop hop hop",
+    };
+    public string[] checkersYouCapturePhrases =
+    {
+        "hey!", "rude", "ok ok", "that hurt", "I needed that one", "noooo",
+    };
+    public string[] checkersMelKingPhrases =
+    {
+        "king me!", "crown time", "royalty now", "bow down",
+    };
+    public string[] checkersYouKingPhrases =
+    {
+        "uh oh", "a king? great", "that's not good for me", "fine. be a king",
+    };
+    public string[] checkersMelWinsPhrases =
+    {
+        "gg!", "I win! again?", "good game {name}", "easy... jk", "rematch?",
+    };
+    public string[] checkersYouWinPhrases =
+    {
+        "gg, you got me", "rematch?", "ok you're good", "I let you win. obviously", "teach me your ways",
+    };
+    public string[] checkersDrawPhrases =
+    {
+        "a draw? fine", "we're equally good", "call it even",
+    };
+    public string[] checkersMustJumpPhrases =
+    {
+        "you have to jump!", "jumps are mandatory", "rules are rules", "look closer",
+    };
+    [Tooltip("Seconds between capture/king comments (game start and end always speak).")]
+    [Range(0f, 60f)] public float checkersCooldown = 8f;
+
     [Header("Sleep")]
     public string[] yawnPhrases =
     {
@@ -1105,6 +1157,38 @@ public class AvatarSpeech : MonoBehaviour
                       : null;
         if (pool != null && Say(pool, BubbleType.Normal, showDuration, Priority.Interaction))
             _lastCalcComment = Time.time;
+    }
+
+    // ── Checkers ──────────────────────────────────────────────────────────────
+
+    float _lastCheckersComment = -999f;
+
+    public void TriggerCheckers(CheckersEvent e)
+    {
+        if (!enabled) return;
+
+        string[] pool;
+        bool always = false;
+        switch (e)
+        {
+            case CheckersEvent.Start:        pool = checkersStartPhrases;        always = true; break;
+            case CheckersEvent.MelFirst:     pool = checkersMelFirstPhrases;     always = true; break;
+            case CheckersEvent.MelWins:      pool = checkersMelWinsPhrases;      always = true; break;
+            case CheckersEvent.YouWin:       pool = checkersYouWinPhrases;       always = true; break;
+            case CheckersEvent.Draw:         pool = checkersDrawPhrases;         always = true; break;
+            case CheckersEvent.MelCapture:   pool = checkersMelCapturePhrases;   break;
+            case CheckersEvent.MelMultiJump: pool = checkersMelMultiJumpPhrases; break;
+            case CheckersEvent.YouCapture:   pool = checkersYouCapturePhrases;   break;
+            case CheckersEvent.MelKing:      pool = checkersMelKingPhrases;      break;
+            case CheckersEvent.YouKing:      pool = checkersYouKingPhrases;      break;
+            case CheckersEvent.MustJump:     pool = checkersMustJumpPhrases;     break;
+            default: return;
+        }
+        if (!always && Time.time - _lastCheckersComment < checkersCooldown) return;
+
+        var type = e == CheckersEvent.MelMultiJump || e == CheckersEvent.MelWins ? BubbleType.Hype : BubbleType.Normal;
+        if (Say(pool, type, showDuration, Priority.Interaction))
+            _lastCheckersComment = Time.time;
     }
 
     // ── Sleep ─────────────────────────────────────────────────────────────────

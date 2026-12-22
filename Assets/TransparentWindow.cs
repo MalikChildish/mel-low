@@ -112,7 +112,7 @@ public class TransparentWindow : MonoBehaviour
         bool overAvatar = Physics.Raycast(ray)
                        || (_settingsUI != null && _settingsUI.IsPointerOverUI())
                        || AvatarDrag.IsDragging
-                       || CalculatorPopup.IsDragging;
+                       || DraggablePopup.IsDragging;
         if (overAvatar != !_clickThrough)
             SetClickThrough(!overAvatar);
 #endif

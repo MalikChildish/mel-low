@@ -10,6 +10,7 @@ public class ActivitiesMenu : MonoBehaviour
     [SerializeField] Button          _calculatorButton;
     [SerializeField] Button          _closeButton;
     [SerializeField] CalculatorPopup _calculator;
+    [SerializeField] CheckersPopup   _checkers;
 
     public static bool IsOpen { get; private set; }
 
@@ -36,7 +37,7 @@ public class ActivitiesMenu : MonoBehaviour
         _wired = true;
         _closeButton?.onClick.AddListener(Hide);
         _calculatorButton?.onClick.AddListener(OpenCalculator);
-        if (_checkersButton) _checkersButton.interactable = false;
+        _checkersButton?.onClick.AddListener(OpenCheckers);
         PopupPlacement.AddBackdrop(transform, Hide);
     }
 
@@ -46,6 +47,14 @@ public class ActivitiesMenu : MonoBehaviour
         Hide();
         if (_settings) _settings.ClosePanel();
         if (_calculator) _calculator.Show(at);
+    }
+
+    void OpenCheckers()
+    {
+        Vector2 at = ((RectTransform)transform).anchoredPosition;
+        Hide();
+        if (_settings) _settings.ClosePanel();
+        if (_checkers) _checkers.Show(at);
     }
 
     // Run from Mel-Low > Bake Doodle UI; the result is saved in the scene.

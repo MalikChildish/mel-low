@@ -303,6 +303,7 @@ public class SettingsUI : MonoBehaviour
     void ClearMoodHistory()
     {
         _moodHistory?.ClearHistory();
+        CheckersPopup.ClearRecord();
         if (_nameInput) _nameInput.text = "";
         if (PanelOpen) TogglePanel();
         HideCog();
