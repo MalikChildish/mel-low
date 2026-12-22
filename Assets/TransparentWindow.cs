@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using UnityEngine;
 using System.Runtime.InteropServices;
 
@@ -12,6 +13,11 @@ public class TransparentWindow : MonoBehaviour
     [StructLayout(LayoutKind.Sequential)]
     public struct POINT { public int X; public int Y; }
 
+    delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder name, int maxCount);
     [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
     [DllImport("user32.dll")] static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
     [DllImport("user32.dll")] static extern int BringWindowToTop(IntPtr hwnd);
@@ -26,14 +32,44 @@ public class TransparentWindow : MonoBehaviour
     const long WS_MINIMIZEBOX = 0x00020000L;
     const long WS_SYSMENU     = 0x00080000L;
 
-    static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+    public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
     const int  GWL_EXSTYLE              = -20;
     const long WS_EX_LAYERED            = 0x00080000L;
     const long WS_EX_TRANSPARENT        = 0x00000020L;
 
+    [Tooltip("Frame cap for the overlay. Lower uses less GPU.")]
+    [Range(15, 144)] public int targetFrameRate = 60;
+
     static IntPtr _hwnd;
     bool          _clickThrough;
     SettingsUI    _settingsUI;
+
+    public static IntPtr Hwnd
+    {
+        get
+        {
+            if (_hwnd == IntPtr.Zero) _hwnd = FindMainWindow();
+            return _hwnd;
+        }
+    }
+
+    static IntPtr FindMainWindow()
+    {
+        uint   pid   = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+        IntPtr found = IntPtr.Zero;
+        var    name  = new StringBuilder(64);
+        EnumWindows((h, _) =>
+        {
+            GetWindowThreadProcessId(h, out uint owner);
+            if (owner != pid) return true;
+            name.Length = 0;
+            GetClassName(h, name, name.Capacity);
+            if (name.ToString() != "UnityWndClass") return true;
+            found = h;
+            return false;
+        }, IntPtr.Zero);
+        return found != IntPtr.Zero ? found : GetActiveWindow();
+    }
 
     public static Vector2 CursorWindowPos()
     {
@@ -46,22 +82,25 @@ public class TransparentWindow : MonoBehaviour
     {
 #if !UNITY_EDITOR
         Application.runInBackground = true;
-        _hwnd = GetActiveWindow();
+        QualitySettings.vSyncCount  = 0;
+        Application.targetFrameRate = targetFrameRate;
+
+        IntPtr hwnd = Hwnd;
 
         MARGINS margins = new MARGINS { leftWidth = -1 };
-        DwmExtendFrameIntoClientArea(_hwnd, ref margins);
+        DwmExtendFrameIntoClientArea(hwnd, ref margins);
 
-        long winStyle = (long)GetWindowLongPtr(_hwnd, GWL_STYLE);
-        SetWindowLongPtr(_hwnd, GWL_STYLE, (IntPtr)(winStyle | WS_MINIMIZEBOX | WS_SYSMENU));
+        long winStyle = (long)GetWindowLongPtr(hwnd, GWL_STYLE);
+        SetWindowLongPtr(hwnd, GWL_STYLE, (IntPtr)(winStyle | WS_MINIMIZEBOX | WS_SYSMENU));
 
-        BringWindowToTop(_hwnd);
+        BringWindowToTop(hwnd);
 
         int screenW = GetSystemMetrics(0);
         int screenH = GetSystemMetrics(1);
-        SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, screenW, screenH, 0);
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, screenW, screenH, 0);
 
         SetClickThrough(true);
-        _settingsUI = FindObjectOfType<SettingsUI>();
+        _settingsUI = FindAnyObjectByType<SettingsUI>();
 #endif
     }
 
@@ -83,7 +122,8 @@ public class TransparentWindow : MonoBehaviour
     void SetClickThrough(bool on)
     {
         _clickThrough = on;
-        long style = WS_EX_LAYERED | (on ? WS_EX_TRANSPARENT : 0);
+        long style = (long)GetWindowLongPtr(_hwnd, GWL_EXSTYLE) | WS_EX_LAYERED;
+        style = on ? style | WS_EX_TRANSPARENT : style & ~WS_EX_TRANSPARENT;
         SetWindowLongPtr(_hwnd, GWL_EXSTYLE, (IntPtr)style);
     }
 }

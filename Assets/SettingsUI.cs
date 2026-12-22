@@ -36,6 +36,8 @@ public class SettingsUI : MonoBehaviour
     [SerializeField] Text   _neckAngleValue;
     [SerializeField] Slider _spineAngleSlider;
     [SerializeField] Text   _spineAngleValue;
+    [SerializeField] Slider _sizeSlider;
+    [SerializeField] Text   _sizeValue;
 
     [Header("React Button")]
     [SerializeField] Button _reactButton;
@@ -54,12 +56,13 @@ public class SettingsUI : MonoBehaviour
     [SerializeField] MoodHistory _moodHistory;
     [SerializeField] Button      _clearHistoryButton;
 
+    [Header("Listener Name")]
+    [SerializeField] TMP_InputField _nameInput;
 
     [Header("Timing")]
     [Range(0.1f, 2f)] public float hoverDelay   = 0.8f;
     [Range(0.5f, 3f)] public float fadeOutDelay = 1.5f;
 
-    [DllImport("user32.dll")] static extern IntPtr  GetActiveWindow();
     [DllImport("user32.dll")] static extern bool    SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern bool    GetWindowRect(IntPtr hWnd, out RECT lpRect);
     [DllImport("user32.dll")] static extern bool    EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
@@ -76,16 +79,11 @@ public class SettingsUI : MonoBehaviour
     GameObject _backdrop;
     readonly List<RECT> _monitors       = new List<RECT>();
     MonitorEnumProc     _monitorEnumProc;
+    PointerEventData    _ped;
+    readonly List<RaycastResult> _uiHits = new List<RaycastResult>();
 
     void Start()
     {
-        // Rounded panel corners
-        if (_panelImage)
-        {
-            _panelImage.sprite = MakeRoundedSprite(64, cornerRadius);
-            _panelImage.type   = Image.Type.Sliced;
-        }
-
         // Hide both groups at start
         SetGroup(_cogGroup,   false);
         SetGroup(_panelGroup, false);
@@ -97,6 +95,13 @@ public class SettingsUI : MonoBehaviour
         _reactButton?.onClick.AddListener(ToggleReactToMusic);
         _chatBubbleButton?.onClick.AddListener(ToggleChatBubble);
         _clearHistoryButton?.onClick.AddListener(ClearMoodHistory);
+
+        if (_nameInput)
+        {
+            _nameInput.text = WelcomeScreen.ListenerName;
+            _nameInput.onEndEdit.AddListener(WelcomeScreen.SetListenerName);
+            WelcomeScreen.Finished += OnWelcomeFinished;
+        }
 
         // Slider bindings
         if (beatDetector != null)
@@ -110,6 +115,8 @@ public class SettingsUI : MonoBehaviour
                 BindSlider(_spineAngleSlider, _spineAngleValue, -20f, 20f,
                     () => beatDetector.boneChain[0].angle, v => beatDetector.boneChain[0].angle = v, null);
         }
+        BindSlider(_sizeSlider, _sizeValue, AvatarSize.Min, AvatarSize.Max,
+            () => AvatarSize.Value, v => AvatarSize.Value = v, null);
 
         // Load saved toggle states
         if (beatDetector != null)
@@ -137,11 +144,12 @@ public class SettingsUI : MonoBehaviour
     void UpdateCogPosition()
     {
         if (!avatarHead || !Camera.main || !_cogRect) return;
-        Vector3 sp = Camera.main.WorldToScreenPoint(avatarHead.position);
-        _cogRect.sizeDelta        = new Vector2(cogSize, cogSize);
+        Vector3 sp   = Camera.main.WorldToScreenPoint(avatarHead.position);
+        float   size = AvatarSize.Value;
+        _cogRect.sizeDelta        = Vector2.one * cogSize * Mathf.Lerp(1f, size, 0.6f);
         _cogRect.anchoredPosition = new Vector2(
-            sp.x - Screen.width  * 0.5f + cogOffset.x,
-            sp.y - Screen.height * 0.5f + cogOffset.y);
+            sp.x - Screen.width  * 0.5f + cogOffset.x * size,
+            sp.y - Screen.height * 0.5f + cogOffset.y * size);
     }
 
     // ── Hover show/hide ──────────────────────────────────────────────────────
@@ -277,19 +285,39 @@ public class SettingsUI : MonoBehaviour
 
     // ── Mood History ─────────────────────────────────────────────────────────
 
-    void ClearMoodHistory() => _moodHistory?.ClearHistory();
+    void ClearMoodHistory()
+    {
+        _moodHistory?.ClearHistory();
+        if (_nameInput) _nameInput.text = "";
+        if (PanelOpen) TogglePanel();
+        HideCog();
+
+        var welcome = FindAnyObjectByType<WelcomeScreen>(FindObjectsInactive.Include);
+        if (welcome) welcome.Restart();
+        else         WelcomeScreen.SetListenerName("");
+    }
+
+    void OnWelcomeFinished(string name) { if (_nameInput) _nameInput.text = name; }
+
+    void OnDestroy() => WelcomeScreen.Finished -= OnWelcomeFinished;
 
 
     // ── Hit testing (used by TransparentWindow) ───────────────────────────────
 
     public bool IsPointerOverUI()
     {
-        if (EventSystem.current == null) return false;
-        var ped = new PointerEventData(EventSystem.current)
-                      { position = TransparentWindow.CursorWindowPos() };
-        var results = new List<RaycastResult>();
-        EventSystem.current.RaycastAll(ped, results);
-        return results.Count > 0;
+        var es = EventSystem.current;
+        if (es == null) return false;
+        if (_ped == null) _ped = new PointerEventData(es);
+        _ped.Reset();
+#if UNITY_EDITOR
+        _ped.position = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+#else
+        _ped.position = TransparentWindow.CursorWindowPos();
+#endif
+        _uiHits.Clear();
+        es.RaycastAll(_ped, _uiHits);
+        return _uiHits.Count > 0;
     }
 
     bool IsOverAvatar()
@@ -338,7 +366,7 @@ public class SettingsUI : MonoBehaviour
     int DetectCurrentMonitor()
     {
         if (_monitors.Count == 0) return 0;
-        if (!GetWindowRect(GetActiveWindow(), out RECT wr)) return 0;
+        if (!GetWindowRect(TransparentWindow.Hwnd, out RECT wr)) return 0;
         int cx = (wr.left + wr.right) / 2;
         int cy = (wr.top  + wr.bottom) / 2;
         for (int i = 0; i < _monitors.Count; i++)
@@ -364,9 +392,9 @@ public class SettingsUI : MonoBehaviour
     void MoveToMonitor(int index)
     {
         if (index < 0 || index >= _monitors.Count) return;
-        RECT   r  = _monitors[index];
-        IntPtr hw = GetActiveWindow();
-        SetWindowPos(hw, IntPtr.Zero, r.left, r.top, r.right - r.left, r.bottom - r.top, 0x0040);
+        RECT r = _monitors[index];
+        SetWindowPos(TransparentWindow.Hwnd, TransparentWindow.HWND_TOPMOST,
+                     r.left, r.top, r.right - r.left, r.bottom - r.top, 0x0040);
     }
 
     Vector2 GetAvatarNormalizedPos()
@@ -390,6 +418,101 @@ public class SettingsUI : MonoBehaviour
         PlayerPrefs.SetFloat("avatarPosY", root.position.y);
         PlayerPrefs.Save();
     }
+
+    // ── Doodle style ─────────────────────────────────────────────────────────
+
+    // Run from Mel-Low > Bake Doodle UI; the result is saved in the scene.
+    public void ApplyDoodleStyle()
+    {
+        if (!_panelRect) return;
+        Transform p = _panelRect;
+        DoodleStyle.Clear(p);
+
+        if (_panelImage) _panelImage.enabled = false;
+        DoodleStyle.Card(_panelRect);
+
+        var title = Find<Text>(p, "TitleText");
+        if (title)
+        {
+            title.color     = DoodleTheme.Title;
+            title.fontSize  = 18;
+            title.fontStyle = FontStyle.Bold;
+            var outline = title.GetComponent<Outline>();
+            if (!outline) outline = title.gameObject.AddComponent<Outline>();
+            outline.effectColor    = DoodleTheme.Ink;
+            outline.effectDistance = new Vector2(1.5f, -1.5f);
+        }
+
+        Squiggle(p.Find("Divider"),  150f, 0.9f);
+        Squiggle(p.Find("Divider2"), 220f, 0.6f);
+
+        foreach (Transform row in p)
+        {
+            var label = Find<Text>(row, "Label");
+            if (label) { label.color = DoodleTheme.Text; label.fontStyle = FontStyle.Bold; label.fontSize = 12; }
+            var value = Find<Text>(row, "ValueText");
+            if (value) { value.color = DoodleTheme.Value; value.fontStyle = FontStyle.Bold; }
+            var slider = row.GetComponentInChildren<Slider>(true);
+            if (slider) DoodleStyle.StyleSlider(slider);
+        }
+
+        DoodleStyle.StyleButton(Find<Button>(p, "ReactButton"),       DoodleTheme.Button, 14f);
+        DoodleStyle.StyleButton(Find<Button>(p, "ChatButton"),        DoodleTheme.Button, 14f);
+        foreach (var n in new[] { "ReactButton", "ChatButton" })
+        {
+            var t = p.Find(n);
+            if (t) foreach (var tx in t.GetComponentsInChildren<Text>(true)) tx.fontSize = 10;
+        }
+        DoodleStyle.StyleButton(Find<Button>(p, "ClearMemoryButton"), DoodleTheme.Alert,  12f);
+        DoodleStyle.StyleButton(_closeButton,                         DoodleTheme.Alert,  13f);
+
+        if (_nameInput)
+        {
+            var frame = DoodleStyle.Frame((RectTransform)_nameInput.transform, 12f, 3.5f, DoodleTheme.Field);
+            _nameInput.targetGraphic = frame;
+            if (_nameInput.textComponent) { _nameInput.textComponent.color = DoodleTheme.Text; DoodleStyle.Thicken(_nameInput.textComponent); }
+            if (_nameInput.placeholder is TMP_Text ph) { ph.color = WithAlpha(DoodleTheme.Text, 0.4f); DoodleStyle.Thicken(ph); ph.fontStyle |= FontStyles.Italic; }
+            _nameInput.caretColor = DoodleTheme.Title;
+            _nameInput.customCaretColor = true;
+            _nameInput.selectionColor = WithAlpha(DoodleTheme.Title, 0.35f);
+        }
+
+        if (_monitorDropdown) DoodleStyle.StyleDropdown(_monitorDropdown);
+
+        foreach (var swatch in new[] { "Beanie", "Hoodie", "Head" })
+        {
+            var t = p.Find(swatch) as RectTransform;
+            if (t) DoodleStyle.Outline(t, 9f, 4f);
+        }
+
+        var bpm = Find<Text>(p, "BPMText");
+        if (bpm) { bpm.color = DoodleTheme.Text; bpm.fontStyle = FontStyle.Bold; }
+        var credit = Find<TMP_Text>(p, "Credit");
+        if (credit) { credit.color = WithAlpha(DoodleTheme.Text, 0.8f); DoodleStyle.Thicken(credit); }
+    }
+
+    void Squiggle(Transform divider, float width, float alpha)
+    {
+        if (!divider) return;
+        var own = divider.GetComponent<Image>();
+        if (own) own.enabled = false;
+
+        var rt = new GameObject("Squiggle", typeof(RectTransform)).GetComponent<RectTransform>();
+        rt.SetParent(divider, false);
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(width, 10f);
+        var img = rt.gameObject.AddComponent<Image>();
+        img.raycastTarget = false;
+        img.sprite = DoodleSprite.Squiggle(Mathf.RoundToInt(width), 10, 2.6f, WithAlpha(DoodleTheme.Ink, alpha), DoodleStyle.NextSeed());
+    }
+
+    static T Find<T>(Transform parent, string name) where T : Component
+    {
+        var t = parent.Find(name);
+        return t ? t.GetComponent<T>() : null;
+    }
+
+    static Color WithAlpha(Color c, float a) { c.a = a; return c; }
 
     // ── Dev utilities ────────────────────────────────────────────────────────
 
@@ -436,7 +559,7 @@ public class SettingsUI : MonoBehaviour
         g.blocksRaycasts  = visible;
     }
 
-    Sprite MakeRoundedSprite(int size, int radius)
+    public static Sprite MakeRoundedSprite(int size, int radius)
     {
         var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
         tex.filterMode = FilterMode.Bilinear;
@@ -453,7 +576,7 @@ public class SettingsUI : MonoBehaviour
                              SpriteMeshType.FullRect, new Vector4(b, b, b, b));
     }
 
-    bool InRoundedRect(int x, int y, int w, int h, int r)
+    static bool InRoundedRect(int x, int y, int w, int h, int r)
     {
         bool cx = x < r || x >= w - r;
         bool cy = y < r || y >= h - r;

@@ -44,6 +44,31 @@ public class ColorPickerPopup : MonoBehaviour
         gameObject.SetActive(false);
     }
 
+    // Run from Mel-Low > Bake Doodle UI; the result is saved in the scene.
+    public void ApplyDoodleStyle()
+    {
+        DoodleStyle.Clear(transform);
+        var bg = transform.Find("Background") as RectTransform;
+        if (bg) DoodleStyle.Card(bg);
+
+        var wheel = (RectTransform)_wheel.transform;
+        DoodleStyle.Outline(wheel, wheel.rect.width * 0.5f, 4f);
+
+        DoodleStyle.StyleSlider(_valueSlider);
+
+        if (_preview)        DoodleStyle.Outline(_preview.rectTransform, 6f, 3.5f);
+        if (_previousSwatch) DoodleStyle.Outline(_previousSwatch.rectTransform, 5f, 3f);
+
+        DoodleStyle.StyleButton(_closeButton, DoodleTheme.Alert, 13f);
+        if (_resetButton)
+        {
+            var rt = (RectTransform)_resetButton.transform;
+            rt.sizeDelta = new Vector2(58f, 22f);
+            foreach (var t in _resetButton.GetComponentsInChildren<TMPro.TMP_Text>(true)) t.fontSize = 10f;
+            DoodleStyle.StyleButton(_resetButton, DoodleTheme.Alert, 10f);
+        }
+    }
+
     void CreateBackdrop()
     {
         var go  = new GameObject("Backdrop", typeof(RectTransform), typeof(Image), typeof(Button));
@@ -100,22 +125,24 @@ public class ColorPickerPopup : MonoBehaviour
 
         float   halfW    = Screen.width  * 0.5f;
         float   halfH    = Screen.height * 0.5f;
+        var     box      = transform.Find("Background") as RectTransform;
+        Vector2 boxOff   = box ? box.anchoredPosition : Vector2.zero;
         Vector2 panelPos = _settingsPanelRect.anchoredPosition;
         float   panelW   = _settingsPanelRect.sizeDelta.x;
-        float   pickerW  = _rect.sizeDelta.x;
-        float   pickerH  = _rect.sizeDelta.y;
+        float   pickerW  = box ? box.rect.width  : _rect.sizeDelta.x;
+        float   pickerH  = box ? box.rect.height : _rect.sizeDelta.y;
 
         float panelRight = panelPos.x + panelW * 0.5f;
         float panelLeft  = panelPos.x - panelW * 0.5f;
 
         float x = (halfW - panelRight) >= (panelLeft + halfW)
-            ? panelRight + pickerW * 0.5f + 8f
-            : panelLeft  - pickerW * 0.5f - 8f;
+            ? panelRight + pickerW * 0.5f + 16f
+            : panelLeft  - pickerW * 0.5f - 16f;
 
         x = Mathf.Clamp(x, -halfW + pickerW * 0.5f + 10f, halfW - pickerW * 0.5f - 10f);
         float y = Mathf.Clamp(panelPos.y, -halfH + pickerH * 0.5f + 10f, halfH - pickerH * 0.5f - 10f);
 
-        _rect.anchoredPosition = new Vector2(x, y);
+        _rect.anchoredPosition = new Vector2(x, y) - boxOff;
     }
 
     void SampleWheel(BaseEventData data)

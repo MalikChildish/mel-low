@@ -11,6 +11,9 @@ public class HeadTilt : MonoBehaviour
     [Range(0f, 10f)]  public float beatNodScale   = 4f;
     [Range(0f, 300f)] public float proximityRadius = 80f;
 
+    [HideInInspector] public Vector3 poseOffset;
+    [HideInInspector] public float   mouseInfluenceScale = 1f;
+
     Quaternion _initialRot;
     Quaternion _mouseRot;
     bool       _initialized;
@@ -31,7 +34,7 @@ public class HeadTilt : MonoBehaviour
 
         Vector2 cp           = TransparentWindow.CursorWindowPos();
         Vector2 avatarScreen = Camera.main.WorldToScreenPoint(headBone.position);
-        float   influence    = Mathf.Clamp01(Vector2.Distance(cp, avatarScreen) / Mathf.Max(proximityRadius, 1f));
+        float   influence    = Mathf.Clamp01(Vector2.Distance(cp, avatarScreen) / Mathf.Max(proximityRadius, 1f)) * mouseInfluenceScale;
 
         float screenCenterX = Screen.width  * 0.5f;
         float screenCenterY = Screen.height * 0.5f;
@@ -50,6 +53,8 @@ public class HeadTilt : MonoBehaviour
         _wasDragging = AvatarDrag.IsDragging;
         float beatNod  = beatDetector ? beatDetector.HeadNodAngle * beatNodScale * _nodBlend : 0f;
         float beatTurn = beatDetector ? beatDetector.HeadNodTurn  * beatNodScale * _nodBlend : 0f;
-        headBone.localRotation = _mouseRot * Quaternion.Euler(beatNod, beatTurn, -beatTurn * 0.5f);
+        headBone.localRotation = _mouseRot * Quaternion.Euler(beatNod + poseOffset.x,
+                                                              beatTurn + poseOffset.y,
+                                                              -beatTurn * 0.5f + poseOffset.z);
     }
 }

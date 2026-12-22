@@ -58,7 +58,7 @@ public class AvatarSpeech : MonoBehaviour
                 "oh this is nice", "the groove is real", "this is that one",
                 "rhythm is everything", "yep yep yep", "locked in",
                 "the vibe is immaculate", "this producer ate", "chef's kiss",
-                "in my element",
+                "in my element", "{name} has taste",
             },
         },
         new()
@@ -68,8 +68,8 @@ public class AvatarSpeech : MonoBehaviour
             phrases    = new[]
             {
                 "LET'S GO!", "this is a BOP", "!!!", "FIRE", "ok ok ok",
-                "YO", "ABSOLUTE BANGER", "the drop!!", "BOP BOP BOP",
-                "I am NOT okay", "losing my mind rn", "THE BASS",
+                "YO", "ABSOLUTE BANGER", "BOP BOP BOP",
+                "I am NOT okay", "losing my mind rn",
                 "pure energy", "ok I need to sit down", "TOO GOOD",
             },
         },
@@ -88,14 +88,15 @@ public class AvatarSpeech : MonoBehaviour
     };
 
     [Header("Session End")]
-    [Range(2f, 15f)]   public float sessionEndDelay    = 4f;
+    [Tooltip("Seconds of silence before a session counts as over. Short pauses and gaps between songs don't end it.")]
+    [Range(10f, 300f)] public float sessionEndSilence  = 45f;
     [Range(10f, 120f)] public float minPlayTimeForEnd  = 30f;
     public string[] sessionEndPhrases =
     {
         "that was a vibe", "good session", "nice jam", "that was it right there",
         "needed that", "ok that was good", "solid session",
         "that playlist did not miss", "well played", "coming back to that one",
-        "ok I fw that", "that one fed my soul", "chef's kiss session",
+        "ok I fw that", "that one fed my soul", "chef's kiss session", "good session {name}",
     };
 
     [Header("Drop Reaction")]
@@ -120,11 +121,21 @@ public class AvatarSpeech : MonoBehaviour
     [Range(0f, 1f)]    public float vibeHype          = 0.45f;
     [Range(0f, 1f)]    public float vibeVibing        = 0.20f;
     [Range(0f, 0.1f)]  public float energySilence     = 0.001f;
+    [Tooltip("How far vibe must cross a threshold before the mood flips, so tracks sitting on a boundary don't flicker.")]
+    [Range(0f, 0.2f)]  public float moodHysteresis    = 0.05f;
+    [Tooltip("Seconds a mood must hold before it counts as the current mood.")]
+    [Range(1f, 15f)]   public float moodSettleTime    = 5f;
+    [Tooltip("Seconds at the start of each song before its mood is read. The detector's energy level takes a moment to build back up after a gap.")]
+    [Range(0f, 10f)]   public float moodWarmup        = 4f;
+    [Tooltip("Silence longer than this, followed by music, counts as a new song.")]
+    [Range(0.5f, 10f)] public float songGapSeconds    = 2f;
 
     [Header("Timing")]
     [Range(1f, 10f)]   public float showDuration       = 3.5f;
     [Range(1f, 15f)]   public float greetingDuration   = 6f;
+    [Tooltip("Minimum seconds between ambient comments.")]
     [Range(5f, 120f)]  public float minCooldown        = 20f;
+    [Tooltip("If nothing has prompted a comment for about this long, say something anyway.")]
     [Range(10f, 300f)] public float maxCooldown        = 60f;
     [Range(5f, 30f)]   public float silenceGracePeriod = 15f;
     [Range(0f, 1f)]    public float silenceProbability = 0.1f;
@@ -135,13 +146,15 @@ public class AvatarSpeech : MonoBehaviour
     [Range(0f, 300f)] public float bottomDistance = 120f;
     [Range(0.1f, 3f)] public float bubbleScale    = 1f;
 
+    float BubbleScale => bubbleScale * Mathf.Lerp(1f, AvatarSize.Value, 0.6f);
+
     [Header("Been a While")]
     [Range(1, 30)] public int beenAWhileDays = 3;
     public string[] beenAWhilePhrases =
     {
         "oh you're back!", "thought you forgot about me", "it's been a minute!",
         "where have you been??", "finally! I missed the music", "you came back",
-        "long time no vibe", "was starting to worry ngl",
+        "long time no vibe", "was starting to worry ngl", "{name}! you're back!",
     };
 
     [Header("Holidays")]
@@ -213,6 +226,7 @@ public class AvatarSpeech : MonoBehaviour
     public string[] pokeMadPhrases =
     {
         "I SAID STOP", "that's it.", "YOU'RE ON MY LAST NERVE", "I will remember this", "ok SERIOUSLY",
+        "{name}. stop.",
     };
     public string[] pokeRememberedPhrases =
     {
@@ -259,7 +273,7 @@ public class AvatarSpeech : MonoBehaviour
     public string[] morningPhrases =
     {
         "morning vibes", "rise and grind I guess", "good morning",
-        "starting the day right", "morning session let's go", "early bird energy",
+        "starting the day right", "morning session let's go", "early bird energy", "morning {name}",
     };
     public string[] afternoonPhrases =
     {
@@ -269,13 +283,13 @@ public class AvatarSpeech : MonoBehaviour
     public string[] eveningPhrases =
     {
         "evening vibes", "winding down nicely", "evening session",
-        "the evening playlist hits different", "good evening", "end of day energy",
+        "the evening playlist hits different", "good evening", "end of day energy", "evening {name}",
     };
     public string[] lateNightPhrases =
     {
         "late night session", "it's giving midnight energy", "who else is up rn",
         "the late night playlist hits different", "night owl hours",
-        "past my bedtime but the music is too good", "late night mood",
+        "past my bedtime but the music is too good", "late night mood", "up late again {name}?",
     };
     public string[] fridayPhrases =
     {
@@ -299,12 +313,111 @@ public class AvatarSpeech : MonoBehaviour
         "new week new playlist", "mondays hit different with good music",
     };
 
+    [Header("Face & Sleep")]
+    [SerializeField] BlinkController _face;
+    [SerializeField] SleepController _sleep;
+
+    // Phrase placeholders: {name}, {count} (songs this session), {hour}
+
+    [Header("Welcome (after first-launch card)")]
+    public string[] welcomePhrases =
+    {
+        "nice to meet you, {name}!", "{name}! love that", "ok {name}, put something on",
+        "hi {name} :)",
+    };
+    public string[] welcomeNoNamePhrases =
+    {
+        "nice to meet you!", "ok, put something on", "let's see what you've got",
+    };
+
+    [Header("Mood Shifts")]
+    public string[] moodJumpUpPhrases =
+    {
+        "whoa, big switch", "from chill to THIS??", "ok we're waking up now",
+        "energy shift!!", "didn't see that coming", "ok we're going UP",
+    };
+    public string[] moodJumpDownPhrases =
+    {
+        "ok cooling down", "bringing it down a notch", "breather time",
+        "from that to this huh", "slowing it down", "taking it easy now",
+    };
+    [Tooltip("Songs in a row at about the same tempo before commenting on it.")]
+    [Range(2, 6)]    public int   sameTempoSongs     = 3;
+    [Range(1f, 10f)] public float sameTempoTolerance = 4f;
+    public string[] sameTempoPhrases =
+    {
+        "you've got a type tonight", "same tempo again huh", "these all hit the same bpm lol",
+        "consistent. I respect it", "this playlist has a heartbeat",
+    };
+
+    [Header("Session Arc")]
+    public int[]    songMilestones = { 10, 25, 50 };
+    public string[] songCountPhrases =
+    {
+        "song {count}, we're deep in it", "{count} songs in", "that's {count} songs this session",
+        "{count} songs and counting",
+    };
+    public string[] midnightPhrases =
+    {
+        "it's officially tomorrow", "midnight. we're still going", "and just like that it's a new day",
+    };
+    public string[] lateHourPhrases =
+    {
+        "it's {hour} btw", "{hour}... and we're still here", "you know it's {hour} right",
+        "{hour} hits different",
+    };
+    [Tooltip("Seconds of silence mid-session before a '...was that it?' line.")]
+    [Range(5f, 40f)] public float pauseCommentSeconds = 15f;
+    public string[] pausePhrases =
+    {
+        "...was that it?", "hello?", "queue empty?", "more?", "don't leave me hanging",
+    };
+
+    [Header("Moods That Linger")]
+    [Tooltip("Minutes of sulking after being poked until mad.")]
+    [Range(0.5f, 15f)] public float sulkMinutes = 3f;
+    public string[] sulkPhrases =
+    {
+        "hmph", "still mad", "fine, this one's ok", "not talking to you",
+        "...this song's good though", "I'm choosing to ignore you",
+    };
+    [Range(0f, 1f)] public float afterDropChance = 0.5f;
+    public string[] afterDropPhrases =
+    {
+        "...I need a minute", "ok I'm good. I'm good.", "still recovering", "that was crazy",
+    };
+
+    [Header("Sleep")]
+    public string[] yawnPhrases =
+    {
+        "*yaaawn*", "*yawn*", "mmh... sleepy", "*yaaaaawn*", "so... sleepy...",
+    };
+    public string[] sleepTalkPhrases =
+    {
+        "zzz", "zzz...", "z z z", "mmm... bass...", "five more songs...",
+    };
+    public string[] wakeByMusicPhrases =
+    {
+        "oh! we're back", "huh? music!", "I'm up I'm up", "ooh what's this",
+    };
+    public string[] wakeStartledPhrases =
+    {
+        "huh?? I'm up", "I wasn't sleeping", "five more minutes...", "hey! I was napping",
+    };
+
     // ── State ─────────────────────────────────────────────────────────────────
+
+    enum Mood     { Silence, Quiet, Vibing, Hype, Intense }
+
+    enum Priority { Ambient, Reaction, Interaction, Event }
 
     RectTransform _bubbleRect;
     float         _showTimer;
-    float         _cooldown;
     bool          _isShowing;
+    Priority      _currentPriority;
+    float         _sinceSpeech;
+    float         _idleLimit;
+
     bool          _hasOpened;
     float         _openingTimer;
     bool          _hasGreeted;
@@ -312,24 +425,54 @@ public class AvatarSpeech : MonoBehaviour
     bool          _beenAWhile;
     bool          _remembersPoked;
     bool          _remembersHeld;
+
+    Mood          _rawMood;
+    Mood          _candidateMood;
+    float         _candidateTime;
+    Mood          _settledMood;
+    bool          _moodChanged;
+
+    bool          _musicWasPlaying;
+    bool          _prevMusicPlaying;
+    float         _quietTimer;
+    float         _totalPlayTime;
+    float         _songPlayTime;
+    bool          _songStartPending;
+    bool          _longSessionNotified;
+    bool          _historyReactionFired;
+    readonly float[] _sessionMoodTime = new float[5];
+
     bool          _prevMuted;
     float         _prevVolume      = -1f;
     float         _volumeSnapshot  = -1f;
     float         _volumeStableTime;
     bool          _hadMuteReaction;
-    float         _totalPlayTime;
-    bool          _longSessionNotified;
-    bool          _musicWasPlaying;
-    bool          _prevMusicPlaying;
-    float         _musicStopTimer;
-    bool          _sessionEndFired;
-    float         _silenceTimer;
-    string        _lastPhrase;
-    readonly int[] _moodCounts        = new int[5];
-    readonly int[] _sessionMoodTotals = new int[5];
-    bool           _historyReactionFired;
 
-    enum Mood { Silence, Quiet, Vibing, Hype, Intense }
+    readonly System.Collections.Generic.Dictionary<string[], System.Collections.Generic.List<string>> _bags = new();
+    string        _lastPhrase;
+
+    int           _moodShift;
+    readonly System.Collections.Generic.List<float> _songBpms = new();
+    bool          _songBpmRecorded;
+    bool          _tempoStreakPending;
+    bool          _tempoStreakAnnounced;
+
+    int           _songCount;
+    int           _songMilestoneIdx;
+    int           _lastHour = -1;
+    string[]      _pendingTimePool;
+    bool          _pauseCommented;
+
+    float         _sulkUntil = -1f;
+    string[]      _followUpPool;
+    float         _followUpTimer;
+
+    public bool IsSulking => Time.time < _sulkUntil;
+
+    // Loudness dips between kicks; hold briefly so music doesn't flicker off
+    const float MusicHold = 0.75f;
+    float _lastSoundTime = -999f;
+    bool IsMusicPlaying => Time.time - _lastSoundTime < MusicHold;
 
     // ── Unity ─────────────────────────────────────────────────────────────────
 
@@ -342,9 +485,13 @@ public class AvatarSpeech : MonoBehaviour
         }
     }
 
+    void OnEnable()  => WelcomeScreen.Finished += OnWelcomeFinished;
+    void OnDisable() => WelcomeScreen.Finished -= OnWelcomeFinished;
+
     void Start()
     {
-        _cooldown = Random.Range(minCooldown * 0.5f, minCooldown);
+        ResetIdleLimit();
+        _lastHour = System.DateTime.Now.Hour;
 
         string lastDate = PlayerPrefs.GetString("lastLaunchDate", "");
         if (!string.IsNullOrEmpty(lastDate) &&
@@ -359,147 +506,265 @@ public class AvatarSpeech : MonoBehaviour
 
     void Update()
     {
-        UpdateOpening();
-        UpdateTimeGreeting();
+        float dt = Time.deltaTime;
+        if (beatDetector && beatDetector.Energy > 0.01f) _lastSoundTime = Time.time;
+        bool musicPlaying = IsMusicPlaying;
+
+        _sinceSpeech += dt;
         UpdatePosition();
+        UpdateShowTimer(dt);
+        if (_face) _face.sulking = IsSulking;
+
+        if (WelcomeScreen.IsOpen)
+        {
+            if (_isShowing) HideBubble();
+            return;
+        }
+
+        TrackMood(dt, musicPlaying);
+        TrackSession(dt, musicPlaying);
+
+        UpdateOpening(dt);
+        UpdateTimeGreeting(dt, musicPlaying);
+        if (!_hasGreeted) return;
+
+        UpdateVolumeReactions(musicPlaying);
+        UpdateFollowUp(dt);
+        UpdateMilestones(musicPlaying);
+        UpdateAmbient(musicPlaying);
+    }
+
+    void OnWelcomeFinished(string name)
+    {
+        _hasOpened    = true;
+        _openingTimer = 0f;
+        if (!Say(welcomePhrases, BubbleType.Thought, greetingDuration, Priority.Event))
+            Say(welcomeNoNamePhrases, BubbleType.Thought, greetingDuration, Priority.Event);
+    }
+
+    void OnApplicationQuit()
+    {
+        if (_totalPlayTime >= minPlayTimeForEnd)
+            _moodHistory?.RecordSession(_totalPlayTime, _sessionMoodTime);
+    }
+
+    // ── Speaking ──────────────────────────────────────────────────────────────
+
+    bool Say(string[] pool, BubbleType type, float duration, Priority priority)
+    {
+        if (!_bubble || pool == null || pool.Length == 0) return false;
 
         if (_isShowing)
         {
-            _showTimer -= Time.deltaTime;
-            if (_showTimer <= 0f) HideBubble();
-            return;
+            if (priority < _currentPriority) return false;
+            if (priority == Priority.Event && _currentPriority == Priority.Event) return false;
         }
 
-        if (!_hasGreeted) return;
+        string phrase = PickPhrase(pool);
+        if (phrase == null) return false;
 
-        UpdateVolumeReactions();
-
-        bool musicPlaying = beatDetector && beatDetector.Energy > 0.01f;
-
-        if (musicPlaying && !_prevMusicPlaying)
-            CheckNewSession();
-        _prevMusicPlaying = musicPlaying;
-
-        if (musicPlaying) _silenceTimer  = 0f;
-        else              _silenceTimer += Time.deltaTime;
-
-        if (musicPlaying)
-        {
-            _totalPlayTime   += Time.deltaTime;
-            _musicWasPlaying  = true;
-            _musicStopTimer   = 0f;
-            _sessionEndFired  = false;
-            _sessionMoodTotals[(int)GetCurrentMood()]++;
-        }
-        else if (_musicWasPlaying)
-        {
-            _musicStopTimer += Time.deltaTime;
-
-            if (!_sessionEndFired && _musicStopTimer >= sessionEndDelay
-                && _totalPlayTime >= minPlayTimeForEnd)
-            {
-                _sessionEndFired = true;
-                _musicWasPlaying = false;
-                ShowSessionEndBubble();
-                return;
-            }
-        }
-
-        if (!_longSessionNotified && _totalPlayTime >= longSessionMinutes * 60f)
-        {
-            _longSessionNotified = true;
-            ShowLongSessionBubble();
-            return;
-        }
-
-        if (musicPlaying && !_historyReactionFired && _totalPlayTime >= 30f
-            && _moodHistory != null && _moodHistory.HasHistory())
-        {
-            _historyReactionFired = true;
-            int      streak = _moodHistory.GetRecentStreak();
-            string[] pool   = GetHistoryPhrasePool(streak);
-            if (pool != null && pool.Length > 0)
-            {
-                ShowHistoryReactionBubble(streak, pool);
-                return;
-            }
-        }
-
-        _cooldown -= Time.deltaTime;
-
-        if (_cooldown > 0f)
-        {
-            _moodCounts[(int)GetCurrentMood()]++;
-            return;
-        }
-
-        Mood mood = GetDominantMood();
-
-        if (mood == Mood.Silence)
-        {
-            if (_silenceTimer < silenceGracePeriod || Random.value > silenceProbability)
-            {
-                _cooldown = Random.Range(minCooldown, maxCooldown);
-                return;
-            }
-        }
-
-        ShowBubble(mood);
-    }
-
-    void UpdateOpening()
-    {
-        if (_hasOpened || !_bubble || openingPhrases.Length == 0) return;
-
-        _openingTimer += Time.deltaTime;
-        if (_openingTimer < openingDelay) return;
-
-        _hasOpened = true;
         if (_isShowing) HideBubble();
+        _bubble.Show(type, Fill(phrase));
+        _bubble.transform.localScale = Vector3.one * BubbleScale;
 
-        _bubble.Show(BubbleType.Thought, PickPhrase(openingPhrases));
-        _bubble.transform.localScale = Vector3.one * bubbleScale;
-        _showTimer = showDuration;
-        _isShowing = true;
+        _showTimer       = duration;
+        _isShowing       = true;
+        _currentPriority = priority;
+        _sinceSpeech     = 0f;
+        ResetIdleLimit();
+        return true;
     }
 
-    void UpdateTimeGreeting()
+    bool SayMood(Mood mood, Priority priority = Priority.Ambient)
     {
-        if (_hasGreeted || !_bubble) return;
-        if (!_hasOpened || _isShowing) return;
+        int        idx    = (int)mood;
+        MoodConfig config = idx < moods.Length ? moods[idx] : moods[0];
+        return Say(config.phrases, config.bubbleType, showDuration, priority);
+    }
 
-        bool musicPlaying = beatDetector && beatDetector.Energy > 0.01f;
+    void ResetIdleLimit() => _idleLimit = maxCooldown * Random.Range(0.8f, 1.2f);
+
+    void UpdateShowTimer(float dt)
+    {
+        if (!_isShowing) return;
+        _showTimer -= dt;
+        if (_showTimer <= 0f) HideBubble();
+    }
+
+    void HideBubble()
+    {
+        if (_bubble) _bubble.Hide();
+        _isShowing = false;
+    }
+
+    // Shuffle bag: no repeats until a pool is used up. Skips {name} lines when no name is set.
+    string PickPhrase(string[] phrases)
+    {
+        if (phrases == null || phrases.Length == 0) return null;
+        bool hasName = WelcomeScreen.HasName;
+
+        for (int tries = 0; tries < phrases.Length * 2; tries++)
+        {
+            if (!_bags.TryGetValue(phrases, out var bag) || bag.Count == 0)
+            {
+                bag = new System.Collections.Generic.List<string>(phrases);
+                for (int i = bag.Count - 1; i > 0; i--)
+                {
+                    int j = Random.Range(0, i + 1);
+                    (bag[i], bag[j]) = (bag[j], bag[i]);
+                }
+                if (bag.Count > 1 && bag[bag.Count - 1] == _lastPhrase)
+                    (bag[0], bag[bag.Count - 1]) = (bag[bag.Count - 1], bag[0]);
+                _bags[phrases] = bag;
+            }
+
+            string pick = bag[bag.Count - 1];
+            bag.RemoveAt(bag.Count - 1);
+            if (string.IsNullOrEmpty(pick)) continue;
+            if (!hasName && pick.Contains("{name}")) continue;
+
+            _lastPhrase = pick;
+            return pick;
+        }
+        return null;
+    }
+
+    string Fill(string phrase)
+    {
+        if (phrase.IndexOf('{') < 0) return phrase;
+        return phrase
+            .Replace("{name}",  WelcomeScreen.ListenerName)
+            .Replace("{count}", _songCount.ToString())
+            .Replace("{hour}",  HourLabel(System.DateTime.Now.Hour));
+    }
+
+    static string HourLabel(int h) =>
+        h == 0  ? "midnight" :
+        h < 12  ? h + "am"   :
+        h == 12 ? "noon"     :
+                  (h - 12) + "pm";
+
+    // ── Mood ──────────────────────────────────────────────────────────────────
+
+    void TrackMood(float dt, bool musicPlaying)
+    {
+        Mood raw = GetCurrentMood();
+        if (musicPlaying) _sessionMoodTime[(int)raw] += dt;
+
+        if (!musicPlaying || _songPlayTime < moodWarmup) return;
+
+        if (raw == _candidateMood) _candidateTime += dt;
+        else { _candidateMood = raw; _candidateTime = 0f; }
+
+        if (_candidateTime >= moodSettleTime && _candidateMood != _settledMood)
+        {
+            Mood previous = _settledMood;
+            _settledMood = _candidateMood;
+            _moodChanged = _settledMood != Mood.Silence;
+            _moodShift   = previous != Mood.Silence && _settledMood != Mood.Silence
+                         ? (int)_settledMood - (int)previous : 0;
+        }
+    }
+
+    Mood GetCurrentMood()
+    {
+        if (!beatDetector)                       return _rawMood = Mood.Silence;
+        if (!beatDetector.reactToMusic)          return _rawMood = Mood.Quiet;
+        if (beatDetector.Energy < energySilence) return _rawMood = Mood.Silence;
+
+        float vibe = beatDetector.VibeEnergy;
+        float bpm  = beatDetector.BPM;
+
+        Mood mood;
+        if      (Above(vibe, vibeEscapeIntense, Mood.Intense))                   mood = Mood.Intense;
+        else if (Above(vibe, vibeIntense, Mood.Intense) && bpm > bpmIntense)     mood = Mood.Intense;
+        else if (Above(vibe, vibeHype, Mood.Hype))                               mood = Mood.Hype;
+        else if (Above(vibe, vibeVibing, Mood.Vibing))                           mood = Mood.Vibing;
+        else                                                                     mood = Mood.Quiet;
+
+        return _rawMood = mood;
+    }
+
+    bool Above(float value, float threshold, Mood level) =>
+        value > (_rawMood >= level ? threshold - moodHysteresis : threshold + moodHysteresis);
+
+    // ── Session ───────────────────────────────────────────────────────────────
+
+    void TrackSession(float dt, bool musicPlaying)
+    {
         if (musicPlaying)
         {
-            _musicStartTimer += Time.deltaTime;
-            if (_musicStartTimer >= 1.5f)
+            if (!_prevMusicPlaying)
             {
-                _hasGreeted = true;
-                ShowTimeGreeting();
+                CheckNewSession();
+                if (!_musicWasPlaying || _quietTimer + MusicHold >= songGapSeconds)
+                {
+                    _songStartPending = true;
+                    _songPlayTime     = 0f;
+                    _songBpmRecorded  = false;
+                    _songCount++;
+                }
+            }
+
+            _quietTimer      = 0f;
+            _pauseCommented  = false;
+            _musicWasPlaying = true;
+            _totalPlayTime  += dt;
+            _songPlayTime   += dt;
+
+            if (!_songBpmRecorded && _songPlayTime >= 30f && beatDetector && beatDetector.BPM > 0f)
+            {
+                _songBpmRecorded = true;
+                RecordSongTempo(beatDetector.BPM);
             }
         }
         else
         {
-            _musicStartTimer = 0f;
+            _quietTimer += dt;
+            if (_musicWasPlaying && _quietTimer >= sessionEndSilence)
+                EndSession();
         }
+
+        _prevMusicPlaying = musicPlaying;
     }
 
-    void ShowTimeGreeting()
+    void EndSession()
     {
-        string[] phrases = GetTimePhrases();
-        if (phrases == null || phrases.Length == 0) return;
+        if (_totalPlayTime >= minPlayTimeForEnd)
+        {
+            _moodHistory?.RecordSession(_totalPlayTime, _sessionMoodTime);
+            if (_hasGreeted)
+                Say(sessionEndPhrases, moods[(int)Mood.Vibing].bubbleType, greetingDuration, Priority.Event);
+        }
 
-        MoodConfig config = moods[(int)Mood.Quiet];
+        _musicWasPlaying      = false;
+        _totalPlayTime        = 0f;
+        _longSessionNotified  = false;
+        _songStartPending     = false;
+        _songCount            = 0;
+        _songMilestoneIdx     = 0;
+        _songBpms.Clear();
+        _tempoStreakPending   = false;
+        _tempoStreakAnnounced = false;
+        _settledMood          = Mood.Silence;
+        _candidateMood        = Mood.Silence;
+        _candidateTime        = 0f;
+        _moodChanged          = false;
+        _moodShift            = 0;
+        System.Array.Clear(_sessionMoodTime, 0, _sessionMoodTime.Length);
+    }
 
-        _bubble.Show(config.bubbleType, PickPhrase(phrases));
-        _bubble.transform.localScale = Vector3.one * bubbleScale;
+    void RecordSongTempo(float bpm)
+    {
+        _songBpms.Add(bpm);
+        if (_songBpms.Count > sameTempoSongs) _songBpms.RemoveAt(0);
 
-        PlayerPrefs.SetString("lastGreetingTime", System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-        PlayerPrefs.Save();
+        bool streak = _songBpms.Count >= sameTempoSongs;
+        for (int i = 1; streak && i < _songBpms.Count; i++)
+            if (Mathf.Abs(_songBpms[i] - _songBpms[0]) > sameTempoTolerance) streak = false;
 
-        _showTimer = greetingDuration;
-        _cooldown  = Random.Range(minCooldown, maxCooldown);
-        _isShowing = true;
+        if (!streak) { _tempoStreakAnnounced = false; return; }
+        if (!_tempoStreakAnnounced) _tempoStreakPending = true;
     }
 
     void CheckNewSession()
@@ -512,13 +777,158 @@ public class AvatarSpeech : MonoBehaviour
 
         if ((System.DateTime.Now - last).TotalHours >= newSessionHours)
         {
-            _hasGreeted          = false;
-            _musicStartTimer     = 0f;
-            _longSessionNotified = false;
-            _totalPlayTime       = 0f;
+            _hasGreeted           = false;
+            _musicStartTimer      = 0f;
             _historyReactionFired = false;
-            System.Array.Clear(_moodCounts,        0, _moodCounts.Length);
-            System.Array.Clear(_sessionMoodTotals, 0, _sessionMoodTotals.Length);
+        }
+    }
+
+    void UpdateMilestones(bool musicPlaying)
+    {
+        int hour = System.DateTime.Now.Hour;
+        if (hour != _lastHour)
+        {
+            _lastHour = hour;
+            if (_musicWasPlaying && _totalPlayTime > 60f)
+                _pendingTimePool = hour == 0 ? midnightPhrases
+                                 : hour >= 2 && hour <= 4 ? lateHourPhrases
+                                 : null;
+        }
+
+        if (!musicPlaying || _isShowing) return;
+
+        if (_pendingTimePool != null)
+        {
+            if (Say(_pendingTimePool, BubbleType.Thought, greetingDuration, Priority.Event)
+                || _pendingTimePool.Length == 0)
+                _pendingTimePool = null;
+            return;
+        }
+
+        if (songMilestones != null && _songMilestoneIdx < songMilestones.Length
+            && _songCount >= songMilestones[_songMilestoneIdx] && _songPlayTime >= 10f)
+        {
+            while (_songMilestoneIdx < songMilestones.Length && _songCount >= songMilestones[_songMilestoneIdx])
+                _songMilestoneIdx++;
+            Say(songCountPhrases, moods[(int)Mood.Vibing].bubbleType, greetingDuration, Priority.Event);
+            return;
+        }
+
+        if (!_longSessionNotified && _totalPlayTime >= longSessionMinutes * 60f)
+        {
+            bool longer = _moodHistory != null
+                       && _moodHistory.IsLongerThanUsual(_totalPlayTime)
+                       && longerThanUsualPhrases.Length > 0;
+            string[] pool = longer ? longerThanUsualPhrases : longSessionPhrases;
+            _longSessionNotified = pool.Length == 0
+                || Say(pool, moods[(int)Mood.Quiet].bubbleType, greetingDuration, Priority.Event);
+            return;
+        }
+
+        if (!_historyReactionFired && _totalPlayTime >= 30f
+            && _moodHistory != null && _moodHistory.HasHistory())
+        {
+            int      streak = _moodHistory.GetRecentStreak();
+            string[] pool   = GetHistoryPhrasePool(streak);
+            if (pool == null || pool.Length == 0) { _historyReactionFired = true; return; }
+
+            int idx = Mathf.Clamp(streak, 0, moods.Length - 1);
+            _historyReactionFired = Say(pool, moods[idx].bubbleType, greetingDuration, Priority.Event);
+        }
+    }
+
+    string[] GetHistoryPhrasePool(int moodIndex) => (Mood)moodIndex switch
+    {
+        Mood.Quiet   => streakChillPhrases,
+        Mood.Vibing  => streakVibingPhrases,
+        Mood.Hype    => streakHypePhrases,
+        Mood.Intense => streakHypePhrases,
+        _            => null,
+    };
+
+    // ── Ambient talk ──────────────────────────────────────────────────────────
+
+    void UpdateAmbient(bool musicPlaying)
+    {
+        if (_isShowing) return;
+
+        if (musicPlaying)
+        {
+            if (_songStartPending && _songPlayTime > moodWarmup + moodSettleTime + 30f)
+                _songStartPending = false;
+
+            if (_sinceSpeech < minCooldown || _settledMood == Mood.Silence) return;
+
+            bool songCue = _songStartPending && _songPlayTime >= moodWarmup + moodSettleTime
+                        && _candidateMood == _settledMood;
+            if (!(songCue || _moodChanged || _tempoStreakPending || _sinceSpeech >= _idleLimit)) return;
+
+            MoodConfig config = moods[Mathf.Min((int)_settledMood, moods.Length - 1)];
+            string[]   pool   = config.phrases;
+            BubbleType type   = config.bubbleType;
+            bool       tempo  = false;
+
+            if (IsSulking)                              { pool = sulkPhrases; type = BubbleType.Normal; }
+            else if (_tempoStreakPending)               { pool = sameTempoPhrases; tempo = true; }
+            else if (_moodChanged && _moodShift >=  2)  pool = moodJumpUpPhrases;
+            else if (_moodChanged && _moodShift <= -2)  pool = moodJumpDownPhrases;
+
+            if (Say(pool, type, showDuration, Priority.Ambient))
+            {
+                _songStartPending = false;
+                _moodChanged      = false;
+                _moodShift        = 0;
+                if (tempo) { _tempoStreakPending = false; _tempoStreakAnnounced = true; }
+            }
+            return;
+        }
+
+        if (_sleep && _sleep.State != SleepController.SleepState.Awake) return;
+
+        if (!_pauseCommented && _musicWasPlaying && _totalPlayTime >= minPlayTimeForEnd
+            && _quietTimer >= pauseCommentSeconds && _quietTimer < sessionEndSilence)
+        {
+            _pauseCommented = true;
+            Say(pausePhrases, BubbleType.Thought, showDuration, Priority.Ambient);
+            return;
+        }
+
+        if (_quietTimer >= silenceGracePeriod && _sinceSpeech >= _idleLimit)
+        {
+            if (Random.value <= silenceProbability) SayMood(Mood.Silence);
+            else { _sinceSpeech = 0f; ResetIdleLimit(); }
+        }
+    }
+
+    // ── Opening and greeting ──────────────────────────────────────────────────
+
+    void UpdateOpening(float dt)
+    {
+        if (_hasOpened || !_bubble || openingPhrases.Length == 0) return;
+
+        _openingTimer += dt;
+        if (_openingTimer < openingDelay) return;
+
+        _hasOpened = true;
+        Say(openingPhrases, BubbleType.Thought, showDuration, Priority.Event);
+    }
+
+    void UpdateTimeGreeting(float dt, bool musicPlaying)
+    {
+        if (_hasGreeted || !_bubble) return;
+        if (!_hasOpened || _isShowing) return;
+
+        if (!musicPlaying) { _musicStartTimer = 0f; return; }
+
+        _musicStartTimer += dt;
+        if (_musicStartTimer < 1.5f) return;
+
+        _hasGreeted = true;
+        string[] phrases = GetTimePhrases();
+        if (Say(phrases, moods[(int)Mood.Quiet].bubbleType, greetingDuration, Priority.Event))
+        {
+            PlayerPrefs.SetString("lastGreetingTime", System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            PlayerPrefs.Save();
         }
     }
 
@@ -555,106 +965,36 @@ public class AvatarSpeech : MonoBehaviour
         return null;
     }
 
-    void ShowSessionEndBubble()
-    {
-        if (!_bubble || sessionEndPhrases.Length == 0) return;
-
-        _moodHistory?.RecordSession(_totalPlayTime, _sessionMoodTotals);
-
-        MoodConfig config = moods[(int)Mood.Vibing];
-        if (_isShowing) HideBubble();
-        System.Array.Clear(_moodCounts,        0, _moodCounts.Length);
-        System.Array.Clear(_sessionMoodTotals, 0, _sessionMoodTotals.Length);
-
-        _bubble.Show(config.bubbleType, PickPhrase(sessionEndPhrases));
-        _bubble.transform.localScale = Vector3.one * bubbleScale;
-
-        _showTimer = greetingDuration;
-        _cooldown  = Random.Range(minCooldown, maxCooldown);
-        _isShowing = true;
-    }
-
-    void ShowLongSessionBubble()
-    {
-        bool longerThanUsual = _moodHistory != null
-                            && _moodHistory.IsLongerThanUsual(_totalPlayTime)
-                            && longerThanUsualPhrases.Length > 0;
-        string[] pool = longerThanUsual ? longerThanUsualPhrases : longSessionPhrases;
-        if (!_bubble || pool.Length == 0) return;
-
-        MoodConfig config = moods[(int)Mood.Quiet];
-        if (_isShowing) HideBubble();
-        System.Array.Clear(_moodCounts,        0, _moodCounts.Length);
-        System.Array.Clear(_sessionMoodTotals, 0, _sessionMoodTotals.Length);
-
-        _bubble.Show(config.bubbleType, PickPhrase(pool));
-        _bubble.transform.localScale = Vector3.one * bubbleScale;
-
-        _showTimer = greetingDuration;
-        _cooldown  = Random.Range(minCooldown, maxCooldown);
-        _isShowing = true;
-    }
-
-    // ── Logic ─────────────────────────────────────────────────────────────────
-
-    Mood GetCurrentMood()
-    {
-        if (!beatDetector) return Mood.Silence;
-        if (!beatDetector.reactToMusic) return Mood.Quiet;
-        if (beatDetector.Energy < energySilence) return Mood.Silence;
-
-        float vibe = beatDetector.VibeEnergy;
-        float bpm  = beatDetector.BPM;
-
-        if (vibe > vibeEscapeIntense)                return Mood.Intense;
-        if (vibe > vibeIntense && bpm > bpmIntense)  return Mood.Intense;
-        if (vibe > vibeHype)                         return Mood.Hype;
-        if (vibe > vibeVibing)                      return Mood.Vibing;
-        return Mood.Quiet;
-    }
-
-    Mood GetDominantMood()
-    {
-        int best = 0;
-        for (int i = 1; i < _moodCounts.Length; i++)
-            if (_moodCounts[i] > _moodCounts[best]) best = i;
-        System.Array.Clear(_moodCounts, 0, _moodCounts.Length);
-        return (Mood)best;
-    }
-
-    void ShowBubble(Mood mood)
-    {
-        if (!_bubble) return;
-
-        int        idx    = (int)mood;
-        MoodConfig config = idx < moods.Length ? moods[idx] : moods[0];
-
-        _bubble.Show(config.bubbleType, PickPhrase(config.phrases));
-        _bubble.transform.localScale = Vector3.one * bubbleScale;
-
-        _showTimer = showDuration;
-        _cooldown  = Random.Range(minCooldown, maxCooldown);
-        _isShowing = true;
-    }
+    // ── Reactions ─────────────────────────────────────────────────────────────
 
     public void TriggerDrop()
     {
-        if (!_bubble || !enabled || dropPhrases.Length == 0) return;
-        if (!_hasGreeted) return;
-
-        MoodConfig config = moods[(int)Mood.Hype];
-        if (_isShowing) HideBubble();
-        System.Array.Clear(_moodCounts, 0, _moodCounts.Length);
-
-        _bubble.Show(config.bubbleType, PickPhrase(dropPhrases));
-        _bubble.transform.localScale = Vector3.one * bubbleScale;
-
-        _showTimer = showDuration;
-        _cooldown  = Random.Range(minCooldown, maxCooldown);
-        _isShowing = true;
+        if (!enabled || !_hasGreeted || !IsMusicPlaying) return;
+        if (Say(dropPhrases, moods[(int)Mood.Hype].bubbleType, showDuration, Priority.Reaction)
+            && Random.value < afterDropChance)
+        {
+            _followUpPool  = afterDropPhrases;
+            _followUpTimer = showDuration + Random.Range(1f, 2.5f);
+        }
     }
 
-    void UpdateVolumeReactions()
+    void UpdateFollowUp(float dt)
+    {
+        if (_followUpPool == null) return;
+        _followUpTimer -= dt;
+        if (_followUpTimer > 0f) return;
+
+        if (_isShowing)
+        {
+            if (_followUpTimer < -5f) _followUpPool = null;
+            return;
+        }
+
+        Say(_followUpPool, BubbleType.Normal, showDuration, Priority.Reaction);
+        _followUpPool = null;
+    }
+
+    void UpdateVolumeReactions(bool musicPlaying)
     {
         if (_volumeWatcher == null) return;
 
@@ -666,14 +1006,11 @@ public class AvatarSpeech : MonoBehaviour
         {
             _prevMuted = muted;
             if (muted && _musicWasPlaying)
-            {
-                _hadMuteReaction = true;
-                ShowVolumeBubble(mutedPhrases);
-            }
+                _hadMuteReaction = Say(mutedPhrases, BubbleType.Normal, showDuration, Priority.Reaction);
             else if (!muted && _hadMuteReaction)
             {
                 _hadMuteReaction = false;
-                ShowVolumeBubble(unmutedPhrases);
+                Say(unmutedPhrases, BubbleType.Normal, showDuration, Priority.Reaction);
             }
         }
 
@@ -686,10 +1023,11 @@ public class AvatarSpeech : MonoBehaviour
             if (_volumeSnapshot < 0f || _volumeStableTime >= 2f)
                 _volumeSnapshot = vol;
 
-            if (_volumeSnapshot >= 0f && Mathf.Abs(vol - _volumeSnapshot) >= volumeJumpThreshold)
+            if (Mathf.Abs(vol - _volumeSnapshot) >= volumeJumpThreshold)
             {
-                if (vol > _volumeSnapshot) ShowVolumeBubble(volumeJumpPhrases);
-                else                       ShowVolumeBubble(volumeDropPhrases);
+                if (musicPlaying)
+                    Say(vol > _volumeSnapshot ? volumeJumpPhrases : volumeDropPhrases,
+                        BubbleType.Normal, showDuration, Priority.Reaction);
                 _volumeSnapshot = vol;
             }
         }
@@ -697,111 +1035,50 @@ public class AvatarSpeech : MonoBehaviour
         _prevVolume = vol;
     }
 
-    void ShowVolumeBubble(string[] pool)
-    {
-        if (!_bubble || pool == null || pool.Length == 0) return;
-        if (_isShowing) HideBubble();
-
-        _bubble.Show(BubbleType.Normal, PickPhrase(pool));
-        _bubble.transform.localScale = Vector3.one * bubbleScale;
-
-        _showTimer = showDuration;
-        _cooldown  = Random.Range(minCooldown, maxCooldown);
-        _isShowing = true;
-    }
-
-    void OnApplicationQuit()
-    {
-        if (_totalPlayTime >= 30f)
-            _moodHistory?.RecordSession(_totalPlayTime, _sessionMoodTotals);
-    }
-
-    void ShowHistoryReactionBubble(int streakMoodIndex, string[] pool)
-    {
-        if (!_bubble) return;
-        int        idx    = Mathf.Clamp(streakMoodIndex, 0, moods.Length - 1);
-        MoodConfig config = moods[idx];
-        if (_isShowing) HideBubble();
-
-        _bubble.Show(config.bubbleType, PickPhrase(pool));
-        _bubble.transform.localScale = Vector3.one * bubbleScale;
-
-        _showTimer = greetingDuration;
-        _cooldown  = Random.Range(minCooldown, maxCooldown);
-        _isShowing = true;
-    }
-
-    string[] GetHistoryPhrasePool(int moodIndex) => (Mood)moodIndex switch
-    {
-        Mood.Quiet   => streakChillPhrases,
-        Mood.Vibing  => streakVibingPhrases,
-        Mood.Hype    => streakHypePhrases,
-        Mood.Intense => streakHypePhrases,
-        _            => null,
-    };
+    // ── Interactions ──────────────────────────────────────────────────────────
 
     public void TriggerSpin(int spinCount)
     {
-        if (!_bubble || !enabled) return;
+        if (!enabled) return;
         string[] pool = spinCount <= 1 ? spinFirstPhrases : spinRepeatPhrases;
-        if (pool.Length == 0) return;
-
-        MoodConfig config = moods[(int)Mood.Hype];
-        if (_isShowing) HideBubble();
-
-        _bubble.Show(config.bubbleType, PickPhrase(pool));
-        _bubble.transform.localScale = Vector3.one * bubbleScale;
-
-        _showTimer = showDuration;
-        _cooldown  = Random.Range(minCooldown, maxCooldown);
-        _isShowing = true;
+        Say(pool, moods[(int)Mood.Hype].bubbleType, showDuration, Priority.Interaction);
     }
 
     public void TriggerHold()
     {
-        if (!_bubble || !enabled || holdPhrases.Length == 0) return;
-        if (_isShowing) HideBubble();
-
-        _bubble.Show(BubbleType.Normal, PickPhrase(holdPhrases));
-        _bubble.transform.localScale = Vector3.one * bubbleScale;
-
-        _showTimer = showDuration;
-        _cooldown  = Random.Range(minCooldown, maxCooldown);
-        _isShowing = true;
+        if (!enabled) return;
+        Say(holdPhrases, BubbleType.Normal, showDuration, Priority.Interaction);
     }
 
     public void TriggerPoke(int tier)
     {
-        if (!_bubble || !enabled) return;
+        if (!enabled) return;
         string[]   pool    = tier >= 2 ? pokeMadPhrases : pokeAnnoyedPhrases;
         BubbleType bubType = tier >= 2 ? BubbleType.Hype : BubbleType.Normal;
-        if (pool.Length == 0) return;
-
-        if (_isShowing) HideBubble();
-
-        _bubble.Show(bubType, PickPhrase(pool));
-        _bubble.transform.localScale = Vector3.one * bubbleScale;
-
-        _showTimer = showDuration;
-        _cooldown  = Random.Range(minCooldown, maxCooldown);
-        _isShowing = true;
+        Say(pool, bubType, showDuration, Priority.Interaction);
+        if (tier >= 2) _sulkUntil = Time.time + sulkMinutes * 60f;
     }
 
-    string PickPhrase(string[] phrases)
+    // ── Sleep ─────────────────────────────────────────────────────────────────
+
+    public void TriggerYawn()
     {
-        if (phrases == null || phrases.Length == 0) return "";
-        string pick = phrases[Random.Range(0, phrases.Length)];
-        if (phrases.Length > 1 && pick == _lastPhrase)
-            pick = phrases[Random.Range(0, phrases.Length)];
-        _lastPhrase = pick;
-        return pick;
+        if (enabled) Say(yawnPhrases, BubbleType.Thought, showDuration, Priority.Ambient);
     }
 
-    void HideBubble()
+    public void TriggerSleepTalk()
     {
-        if (_bubble) _bubble.Hide();
-        _isShowing = false;
+        if (enabled) Say(sleepTalkPhrases, BubbleType.Thought, showDuration, Priority.Ambient);
     }
+
+    public void TriggerWake(bool byMusic)
+    {
+        if (!enabled) return;
+        if (!byMusic)          Say(wakeStartledPhrases, BubbleType.Normal, showDuration, Priority.Interaction);
+        else if (_hasGreeted)  Say(wakeByMusicPhrases,  BubbleType.Normal, showDuration, Priority.Reaction);
+    }
+
+    // ── Positioning ───────────────────────────────────────────────────────────
 
     void UpdatePosition()
     {
@@ -810,14 +1087,17 @@ public class AvatarSpeech : MonoBehaviour
         Vector3 sp    = Camera.main.WorldToScreenPoint(avatarHead.position);
         float   halfW = Screen.width  * 0.5f;
         float   halfH = Screen.height * 0.5f;
-        float   halfBH = 150f * bubbleScale;
-        float   halfBW = 570f * bubbleScale;
+        float   halfBH = 150f * BubbleScale;
+        float   halfBW = 570f * BubbleScale;
         float   yDir  = (Screen.height - sp.y) >= sp.y ? 1f : -1f;
         float   dist  = yDir > 0f ? topDistance : bottomDistance;
+        float   baseH = 150f * bubbleScale;
+        float   reach = (baseH + dist) * AvatarSize.Value + (halfBH - baseH);
+        _bubbleRect.localScale = Vector3.one * BubbleScale;
 
         float x = Mathf.Clamp(sp.x - halfW, -halfW + halfBW, halfW - halfBW);
         float y = Mathf.Clamp(
-            sp.y - halfH + (halfBH + dist) * yDir,
+            sp.y - halfH + reach * yDir,
             -halfH + halfBH + 10f,
              halfH - halfBH - 10f);
 

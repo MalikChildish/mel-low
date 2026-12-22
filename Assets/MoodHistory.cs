@@ -41,12 +41,12 @@ public class MoodHistory : MonoBehaviour
         Save();
     }
 
-    public void RecordSession(float duration, int[] moodCounts)
+    public void RecordSession(float duration, float[] moodCounts)
     {
         if (duration < 30f) return;
 
-        int total = 0;
-        foreach (int c in moodCounts) total += c;
+        float   total      = 0f;
+        foreach (float c in moodCounts) total += c;
 
         float[] percents = new float[5];
         int     dominant = 0;

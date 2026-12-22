@@ -22,7 +22,15 @@ public class BlinkController : MonoBehaviour
     [Range(2f,  15f)]  public float happyBrowsMinTime = 4f;
     [Range(5f,  20f)]  public float happyBrowsMaxTime = 12f;
 
+    [Header("Sad Brows (sulking)")]
+    public GameObject sadBrows;
+
+    [HideInInspector] public bool  forceEyesClosed;
+    [HideInInspector] public float blinkDurationScale = 1f;
+    [HideInInspector] public bool  sulking;
+
     bool  _blinking;
+    bool  _eyesHeldClosed;
     float _happyBrowsRollTimer;
     float _happyBrowsActiveTimer;
     bool  _happyBrowsActive;
@@ -31,13 +39,36 @@ public class BlinkController : MonoBehaviour
     {
         if (blink)       blink.SetActive(false);
         if (happyBrows)  happyBrows.SetActive(false);
+        if (sadBrows)    sadBrows.SetActive(false);
         _happyBrowsRollTimer = Random.Range(happyBrowsMinRoll, happyBrowsMaxRoll);
         StartCoroutine(BlinkLoop());
     }
 
     void Update()
     {
+        UpdateForcedClose();
         UpdateHappyBrows();
+        UpdateSadBrows();
+    }
+
+    // ── Held closed (sleep / yawn) ────────────────────────────────────────────
+
+    void UpdateForcedClose()
+    {
+        if (forceEyesClosed == _eyesHeldClosed) return;
+        _eyesHeldClosed = forceEyesClosed;
+
+        if (forceEyesClosed)
+        {
+            if (_happyBrowsActive) SetHappyBrows(false);
+            SetEyesVisible(false);
+            if (blink) blink.SetActive(true);
+        }
+        else if (!_blinking)
+        {
+            if (blink) blink.SetActive(false);
+            SetEyesVisible(true);
+        }
     }
 
     // ── Blink ─────────────────────────────────────────────────────────────────
@@ -47,7 +78,7 @@ public class BlinkController : MonoBehaviour
         while (true)
         {
             yield return new WaitForSeconds(Random.Range(minBlinkInterval, maxBlinkInterval));
-            if (!_happyBrowsActive)
+            if (!_happyBrowsActive && !forceEyesClosed)
                 yield return StartCoroutine(DoBlink());
         }
     }
@@ -59,17 +90,20 @@ public class BlinkController : MonoBehaviour
         SetEyesVisible(false);
         if (blink) blink.SetActive(true);
 
-        yield return new WaitForSeconds(blinkDuration);
+        yield return new WaitForSeconds(blinkDuration * blinkDurationScale);
 
-        if (blink) blink.SetActive(false);
-        SetEyesVisible(true);
+        if (!forceEyesClosed)
+        {
+            if (blink) blink.SetActive(false);
+            SetEyesVisible(true);
+        }
 
         _blinking = false;
     }
 
     void OnMouseDown()
     {
-        if (!_blinking && !_happyBrowsActive) StartCoroutine(DoBlink());
+        if (!_blinking && !_happyBrowsActive && !forceEyesClosed) StartCoroutine(DoBlink());
     }
 
     void SetEyesVisible(bool visible)
@@ -85,7 +119,9 @@ public class BlinkController : MonoBehaviour
         bool isNodding = beatDetector != null
                       && beatDetector.reactToMusic
                       && beatDetector.Energy > 0.01f
-                      && !AvatarDrag.IsDragging;
+                      && !AvatarDrag.IsDragging
+                      && !forceEyesClosed
+                      && !sulking;
 
         if (_happyBrowsActive)
         {
@@ -115,9 +151,18 @@ public class BlinkController : MonoBehaviour
         _happyBrowsActive = active;
 
         if (happyBrows) happyBrows.SetActive(active);
-        SetEyesVisible(!active);
+        if (!forceEyesClosed) SetEyesVisible(!active);
 
         if (active)
             _happyBrowsActiveTimer = Random.Range(happyBrowsMinTime, happyBrowsMaxTime);
+    }
+
+    // ── Sad Brows ─────────────────────────────────────────────────────────────
+
+    void UpdateSadBrows()
+    {
+        if (!sadBrows) return;
+        bool show = sulking && !_happyBrowsActive;
+        if (sadBrows.activeSelf != show) sadBrows.SetActive(show);
     }
 }
