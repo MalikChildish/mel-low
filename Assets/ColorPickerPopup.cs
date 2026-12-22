@@ -67,6 +67,7 @@ public class ColorPickerPopup : MonoBehaviour
             foreach (var t in _resetButton.GetComponentsInChildren<TMPro.TMP_Text>(true)) t.fontSize = 10f;
             DoodleStyle.StyleButton(_resetButton, DoodleTheme.Alert, 10f);
         }
+        DoodleStyle.BoldAll(transform);
     }
 
     void CreateBackdrop()

@@ -167,6 +167,35 @@ public static class DoodleStyle
         return DoodleSprite.AddFrame(target, 12, 24f, 9f, DoodleTheme.Card, NextSeed(), true);
     }
 
+    // Orange title with an ink outline (legacy Text).
+    public static void StyleTitle(Transform t)
+    {
+        var title = t ? t.GetComponent<Text>() : null;
+        if (!title) return;
+        title.color     = DoodleTheme.Title;
+        title.fontSize  = 18;
+        title.fontStyle = FontStyle.Bold;
+        var outline = title.GetComponent<UnityEngine.UI.Outline>();
+        if (!outline) outline = title.gameObject.AddComponent<UnityEngine.UI.Outline>();
+        outline.effectColor    = DoodleTheme.Ink;
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
+    }
+
+    public static void Squiggle(Transform divider, float width, float alpha)
+    {
+        if (!divider) return;
+        var own = divider.GetComponent<Image>();
+        if (own) own.enabled = false;
+
+        var rt = new GameObject("Squiggle", typeof(RectTransform)).GetComponent<RectTransform>();
+        rt.SetParent(divider, false);
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(width, 10f);
+        var img = rt.gameObject.AddComponent<Image>();
+        img.raycastTarget = false;
+        img.sprite = DoodleSprite.Squiggle(Mathf.RoundToInt(width), 10, 2.6f, WithAlpha(DoodleTheme.Ink, alpha), NextSeed());
+    }
+
     // Ink outline drawn over a coloured element.
     public static Image Outline(RectTransform target, float radius, float stroke)
         => DoodleSprite.AddFrame(target, 4, radius, stroke, Color.clear, NextSeed(), false, false);
@@ -208,6 +237,17 @@ public static class DoodleStyle
             if (MaterialBaker != null) _thick = MaterialBaker(_thick);
         }
         t.fontSharedMaterial = _thick;
+    }
+
+    // Bolds every label under root (inactive ones too), keeping italics.
+    public static void BoldAll(Transform root)
+    {
+        if (!root) return;
+        foreach (var t in root.GetComponentsInChildren<Text>(true))
+            t.fontStyle = (t.fontStyle == FontStyle.Italic || t.fontStyle == FontStyle.BoldAndItalic)
+                ? FontStyle.BoldAndItalic : FontStyle.Bold;
+        foreach (var t in root.GetComponentsInChildren<TMP_Text>(true))
+            Thicken(t);
     }
 
     static T Find<T>(Transform parent, string name) where T : Component

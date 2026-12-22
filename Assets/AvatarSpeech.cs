@@ -387,6 +387,28 @@ public class AvatarSpeech : MonoBehaviour
         "...I need a minute", "ok I'm good. I'm good.", "still recovering", "that was crazy",
     };
 
+    [Header("Calculator")]
+    public string[] calculatorOpenPhrases =
+    {
+        "math time? ok", "need help counting?", "I'll just watch", "calculator mode activated",
+        "what are we solving", "{name}, doing taxes?", "numbers. cool cool cool",
+    };
+    public string[] calculatorZeroPhrases =
+    {
+        "you can't divide by zero lol", "nope. not happening", "the universe said no",
+        "even I know that one's illegal", "nice try",
+    };
+    public string[] calculatorFunnyPhrases =
+    {
+        "nice", "heh", "lol", "I see what you did there",
+    };
+    public string[] calculatorBigPhrases =
+    {
+        "that's a lot of zeros", "big money?", "whoa, that's huge", "my brain hurts",
+    };
+    [Tooltip("Seconds between calculator comments.")]
+    [Range(0f, 120f)] public float calculatorCooldown = 20f;
+
     [Header("Sleep")]
     public string[] yawnPhrases =
     {
@@ -1057,6 +1079,32 @@ public class AvatarSpeech : MonoBehaviour
         BubbleType bubType = tier >= 2 ? BubbleType.Hype : BubbleType.Normal;
         Say(pool, bubType, showDuration, Priority.Interaction);
         if (tier >= 2) _sulkUntil = Time.time + sulkMinutes * 60f;
+    }
+
+    // ── Calculator ────────────────────────────────────────────────────────────
+
+    float _lastCalcComment = -999f;
+
+    public void TriggerCalculatorOpen()
+    {
+        if (enabled) Say(calculatorOpenPhrases, BubbleType.Normal, showDuration, Priority.Interaction);
+    }
+
+    public void TriggerCalculatorDivideByZero()
+    {
+        if (enabled) Say(calculatorZeroPhrases, BubbleType.Hype, showDuration, Priority.Interaction);
+    }
+
+    public void TriggerCalculatorResult(double value)
+    {
+        if (!enabled || Time.time - _lastCalcComment < calculatorCooldown) return;
+
+        double a = System.Math.Abs(value);
+        string[] pool = value == 69 || value == 420 || value == 80085 ? calculatorFunnyPhrases
+                      : a >= 1e9 ? calculatorBigPhrases
+                      : null;
+        if (pool != null && Say(pool, BubbleType.Normal, showDuration, Priority.Interaction))
+            _lastCalcComment = Time.time;
     }
 
     // ── Sleep ─────────────────────────────────────────────────────────────────

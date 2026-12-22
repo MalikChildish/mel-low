@@ -3,7 +3,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-// Applies the doodle look to the settings panel and colour picker in the open scene,
+// Applies the doodle look to the settings panel and popups in the open scene,
 // saving the generated sprites and bold text material under Assets/UI/Doodle.
 // Re-run after changing the doodle style or resizing a styled element.
 public static class DoodleBaker
@@ -34,6 +34,10 @@ public static class DoodleBaker
                 s.ApplyDoodleStyle();
             foreach (var p in Object.FindObjectsByType<ColorPickerPopup>(FindObjectsInactive.Include))
                 p.ApplyDoodleStyle();
+            foreach (var a in Object.FindObjectsByType<ActivitiesMenu>(FindObjectsInactive.Include))
+                a.ApplyDoodleStyle();
+            foreach (var c in Object.FindObjectsByType<CalculatorPopup>(FindObjectsInactive.Include))
+                c.ApplyDoodleStyle();
         }
         finally
         {

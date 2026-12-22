@@ -68,7 +68,8 @@ public class SleepController : MonoBehaviour
     {
         float dt    = Time.deltaTime;
         bool  music = beatDetector && beatDetector.Energy > 0.01f;
-        bool  busy  = AvatarDrag.IsDragging || SettingsUI.PanelOpen || WelcomeScreen.IsOpen;
+        bool  busy  = AvatarDrag.IsDragging || SettingsUI.PanelOpen || WelcomeScreen.IsOpen
+                   || ActivitiesMenu.IsOpen || CalculatorPopup.IsOpen;
 
         if (music || busy)
         {

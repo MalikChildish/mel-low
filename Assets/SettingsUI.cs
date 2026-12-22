@@ -56,6 +56,10 @@ public class SettingsUI : MonoBehaviour
     [SerializeField] MoodHistory _moodHistory;
     [SerializeField] Button      _clearHistoryButton;
 
+    [Header("Activities")]
+    [SerializeField] Button         _activitiesButton;
+    [SerializeField] ActivitiesMenu _activities;
+
     [Header("Listener Name")]
     [SerializeField] TMP_InputField _nameInput;
 
@@ -73,6 +77,7 @@ public class SettingsUI : MonoBehaviour
     struct RECT { public int left, top, right, bottom; }
 
     public static bool PanelOpen { get; private set; }
+    public RectTransform PanelRect => _panelRect;
     float      _hoverTimer;
     float      _outTimer;
     bool       _cogVisible;
@@ -95,6 +100,7 @@ public class SettingsUI : MonoBehaviour
         _reactButton?.onClick.AddListener(ToggleReactToMusic);
         _chatBubbleButton?.onClick.AddListener(ToggleChatBubble);
         _clearHistoryButton?.onClick.AddListener(ClearMoodHistory);
+        _activitiesButton?.onClick.AddListener(() => { if (_activities) _activities.Show(); });
 
         if (_nameInput)
         {
@@ -223,7 +229,11 @@ public class SettingsUI : MonoBehaviour
     {
         PanelOpen = !PanelOpen;
         if (_backdrop) _backdrop.SetActive(PanelOpen);
-        if (!PanelOpen) return;
+        if (!PanelOpen)
+        {
+            if (_activities) _activities.Hide();
+            return;
+        }
 
         ShowCog();
 
@@ -250,6 +260,11 @@ public class SettingsUI : MonoBehaviour
     }
 
     // ── React to Music ───────────────────────────────────────────────────────
+
+    public void ClosePanel()
+    {
+        if (PanelOpen) TogglePanel();
+    }
 
     void ToggleReactToMusic()
     {
@@ -431,20 +446,10 @@ public class SettingsUI : MonoBehaviour
         if (_panelImage) _panelImage.enabled = false;
         DoodleStyle.Card(_panelRect);
 
-        var title = Find<Text>(p, "TitleText");
-        if (title)
-        {
-            title.color     = DoodleTheme.Title;
-            title.fontSize  = 18;
-            title.fontStyle = FontStyle.Bold;
-            var outline = title.GetComponent<Outline>();
-            if (!outline) outline = title.gameObject.AddComponent<Outline>();
-            outline.effectColor    = DoodleTheme.Ink;
-            outline.effectDistance = new Vector2(1.5f, -1.5f);
-        }
+        DoodleStyle.StyleTitle(p.Find("TitleText"));
 
-        Squiggle(p.Find("Divider"),  150f, 0.9f);
-        Squiggle(p.Find("Divider2"), 220f, 0.6f);
+        DoodleStyle.Squiggle(p.Find("Divider"),  150f, 0.9f);
+        DoodleStyle.Squiggle(p.Find("Divider2"), 220f, 0.6f);
 
         foreach (Transform row in p)
         {
@@ -465,6 +470,7 @@ public class SettingsUI : MonoBehaviour
         }
         DoodleStyle.StyleButton(Find<Button>(p, "ClearMemoryButton"), DoodleTheme.Alert,  12f);
         DoodleStyle.StyleButton(_closeButton,                         DoodleTheme.Alert,  13f);
+        DoodleStyle.StyleButton(_activitiesButton,                    DoodleTheme.Button, 14f);
 
         if (_nameInput)
         {
@@ -489,21 +495,8 @@ public class SettingsUI : MonoBehaviour
         if (bpm) { bpm.color = DoodleTheme.Text; bpm.fontStyle = FontStyle.Bold; }
         var credit = Find<TMP_Text>(p, "Credit");
         if (credit) { credit.color = WithAlpha(DoodleTheme.Text, 0.8f); DoodleStyle.Thicken(credit); }
-    }
 
-    void Squiggle(Transform divider, float width, float alpha)
-    {
-        if (!divider) return;
-        var own = divider.GetComponent<Image>();
-        if (own) own.enabled = false;
-
-        var rt = new GameObject("Squiggle", typeof(RectTransform)).GetComponent<RectTransform>();
-        rt.SetParent(divider, false);
-        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(width, 10f);
-        var img = rt.gameObject.AddComponent<Image>();
-        img.raycastTarget = false;
-        img.sprite = DoodleSprite.Squiggle(Mathf.RoundToInt(width), 10, 2.6f, WithAlpha(DoodleTheme.Ink, alpha), DoodleStyle.NextSeed());
+        DoodleStyle.BoldAll(p);
     }
 
     static T Find<T>(Transform parent, string name) where T : Component

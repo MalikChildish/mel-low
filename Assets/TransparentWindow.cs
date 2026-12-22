@@ -111,7 +111,8 @@ public class TransparentWindow : MonoBehaviour
         Ray     ray = Camera.main.ScreenPointToRay(new Vector3(cp.x, cp.y, 0));
         bool overAvatar = Physics.Raycast(ray)
                        || (_settingsUI != null && _settingsUI.IsPointerOverUI())
-                       || AvatarDrag.IsDragging;
+                       || AvatarDrag.IsDragging
+                       || CalculatorPopup.IsDragging;
         if (overAvatar != !_clickThrough)
             SetClickThrough(!overAvatar);
 #endif
