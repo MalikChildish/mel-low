@@ -776,7 +776,7 @@ public class AvatarSpeech : MonoBehaviour
     // when nothing fits, so the existing lines always still work on their own.
     string Build(string core, string[] tags)
     {
-        if (!HasLetters(core)) return core;   // "!!!", "..."
+        if (LetterCount(core) < 4) return core;   // "!!!", "hm...", "YO" stand on their own
 
         // Keep trailing punctuation at the very end: "what's next?" -> "what's next, Malik?"
         int end = core.Length;
@@ -855,10 +855,11 @@ public class AvatarSpeech : MonoBehaviour
         return string.IsNullOrEmpty(pick) ? null : pick;
     }
 
-    static bool HasLetters(string s)
+    static int LetterCount(string s)
     {
-        foreach (char c in s) if (char.IsLetter(c)) return true;
-        return false;
+        int n = 0;
+        foreach (char c in s) if (char.IsLetter(c)) n++;
+        return n;
     }
 
     static bool IsShout(string s)
