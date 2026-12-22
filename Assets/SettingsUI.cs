@@ -237,6 +237,7 @@ public class SettingsUI : MonoBehaviour
 
         ShowCog();
 
+        // Recomputed on every open, so a panel dragged elsewhere snaps back next to the cog.
         Vector2 cogPos   = _cogRect.anchoredPosition;
         float   panelH   = _panelRect.sizeDelta.y;
         float   panelW   = _panelRect.sizeDelta.x;

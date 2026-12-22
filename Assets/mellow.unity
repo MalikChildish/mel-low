@@ -7499,6 +7499,7 @@ GameObject:
   - component: {fileID: 660650738}
   - component: {fileID: 660650737}
   - component: {fileID: 660650740}
+  - component: {fileID: 660650741}
   m_Layer: 5
   m_Name: SettingsPanel
   m_TagString: Untagged
@@ -7615,6 +7616,19 @@ MonoBehaviour:
   _hoodieButton: {fileID: 1483385578}
   _headButton: {fileID: 1032840393}
   _picker: {fileID: 1670764647}
+--- !u!114 &660650741
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 660650735}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d8c3257325b61b843b1af6066a0422af, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DraggablePopup
+  noDragAreas: []
 --- !u!1 &668709637
 GameObject:
   m_ObjectHideFlags: 0
@@ -23234,6 +23248,12 @@ MonoBehaviour:
   - best of luck. you'll need it
   - loser picks the next song
   - ready when you are
+  checkersMelFirstPhrases:
+  - I lost so I go first
+  - my turn to start
+  - revenge time
+  - ok this one's mine
+  - rematch. I'm serious now
   checkersMelCapturePhrases:
   - gotcha
   - yoink
@@ -23285,6 +23305,33 @@ MonoBehaviour:
   - rules are rules
   - look closer
   checkersCooldown: 8
+  buildChance: 0.35
+  calmOpeners:
+  - ok
+  - ngl
+  - honestly
+  - lowkey
+  - oh
+  - mm
+  - yo
+  hypeOpeners:
+  - YO
+  - OK
+  - BRO
+  - NAH
+  contextTags:
+  - ', {name}'
+  - for a {weekday} {part}
+  - on a {weekday}
+  - '{thispart}'
+  - at {latehour}
+  - '{count} songs in'
+  - '{session} in'
+  silenceTags:
+  - ', {name}'
+  - '{thispart}'
+  - at {latehour}
+  maxBuiltLength: 40
   yawnPhrases:
   - '*yaaawn*'
   - '*yawn*'

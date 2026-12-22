@@ -8,7 +8,14 @@ public class CustomBubble : MonoBehaviour
     [SerializeField] BubbleAnimation _hype;
     [SerializeField] TMP_Text        _text;
 
-    void Awake() => Hide();
+    void Awake()
+    {
+        // The bubble is just for reading: let clicks pass through to whatever is
+        // underneath (the settings panel, or the desktop behind the overlay).
+        foreach (var g in GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
+            g.raycastTarget = false;
+        Hide();
+    }
 
     public void Show(BubbleType type, string message)
     {

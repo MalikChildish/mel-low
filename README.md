@@ -23,6 +23,7 @@ Built with Unity 6. **100% offline — no internet, no accounts, no data sent an
   - [System Awareness](#system-awareness)
   - [Customization](#customization)
   - [Settings Panel](#settings-panel)
+  - [Activities](#activities)
 - [Getting Started](#getting-started)
   - [Requirements](#requirements)
   - [Setup in Unity](#setup-in-unity)
@@ -101,6 +102,7 @@ Mood detection is disabled entirely when *React to Music* is toggled off, fallin
 - **Long session** comment after a configurable number of minutes
 - **Been a while** detection across launches using saved date
 - **Volume reactions** — notices mute/unmute, large volume jumps, and drops via Windows Core Audio
+- **Phrase building** — about 1 in 3 mood lines gets built up from parts around a hand-written line: an opener ("ngl", "honestly", "YO") and/or a context tag from what Mel-Low actually knows — your name, weekday, time of day, songs this session, how long you've been listening. *"what's next?"* becomes *"what's next, Malik?"*; *"LET'S GO!"* becomes *"LET'S GO FOR A FRIDAY NIGHT!"*
 
 ### Avatar Behaviour
 
@@ -140,10 +142,30 @@ Mood detection is disabled entirely when *React to Music* is toggled off, fallin
 - Click outside or press X to close
 - **Sensitivity slider** — audio input sensitivity
 - **Neck and spine angle sliders** — tune the beat nod range
+- **Size slider** — scale Mel-Low (and its chat bubbles) up or down
 - **React to Music toggle** — disables mood detection and BPM-driven reactions while keeping time/interaction bubbles active
 - **Chat Bubble toggle** — disables all speech bubbles
-- **Clear Mood History** button
+- **Clear Memory** button — forgets your name, mood history, and checkers record, and shows the welcome card again
 - **Monitor selector** dropdown
+- **Activities** button — opens the Activities menu
+
+### Activities
+
+A small menu beside the settings panel for things to do with Mel-Low. Every activity window can be dragged anywhere on screen.
+
+**Calculator**
+- Four-function calculator with %, ±, and a history line
+- Full keyboard support that follows your layout — Enter / `=` for equals, Backspace deletes, Esc or Delete clears, F9 flips the sign
+- Mel-Low has opinions about dividing by zero, very big numbers, and certain *funny* numbers
+
+**Checkers**
+- Standard American checkers against Mel-Low: forced jumps, multi-jumps, kings on the far row
+- Pieces that have to jump get a pulsing ring, so forced moves are easy to spot
+- **Easy / Normal / Hard** — Normal occasionally slips so it's beatable; Hard doesn't. Mel-Low thinks on a background thread, so the overlay never stutters
+- The loser of the last game moves first in the next one
+- Mel-Low trash-talks: game start, captures, double jumps, kings, wins and losses
+- Win/loss record saved under the board (reset by Clear Memory)
+- Board and pieces are tiny SVG files (`Assets/UI/Checkers`, ~3 KB total) imported with Unity's built-in SVG importer
 
 ---
 
@@ -188,11 +210,16 @@ Mood detection is disabled entirely when *React to Music* is toggled off, fallin
 Assets/
 ├── Avatar/               # 3D model and materials
 ├── ChildishChatBubbles/  # Bubble sprite sheets
+├── Editor/
+│   └── DoodleBaker.cs    # Mel-Low → Bake Doodle UI
 ├── Plugins/
 │   └── CSCore.dll        # Audio capture library
 ├── Scenes/               # Main scene
 ├── Shaders/              # Custom shaders
 ├── TextMesh Pro/         # TMP standard assets
+├── UI/
+│   ├── Checkers/         # Board and piece SVGs
+│   └── Doodle/           # Baked hand-drawn UI sprites (generated — don't edit by hand)
 └── *.cs                  # All scripts (flat structure)
 ```
 
@@ -222,7 +249,7 @@ These are areas where Mel-Low is intentionally limited in scope or technically c
 
 ### Language and Localization
 - **English only.** All phrases are hardcoded English strings in the Inspector. There is no localization system or external phrase file.
-- **No dynamic phrase generation.** Phrases are hand-authored arrays — no LLM or generative text integration.
+- **Light phrase generation only.** Phrases are hand-authored arrays; phrase building only adds openers and context tags around them — no LLM or generative text integration.
 
 ### UI and Settings
 - **No in-app phrase editing.** Adding or changing what Mel-Low says requires editing Inspector arrays in Unity and rebuilding.
@@ -235,6 +262,8 @@ These are areas where Mel-Low is intentionally limited in scope or technically c
 Pull requests are welcome. For larger changes please contact me or hop into my Discord to discuss: https://linktr.ee/malikallen
 
 When contributing new phrases, keep them short (under 6 words where possible), mood-appropriate, and platform-agnostic.
+
+The hand-drawn UI look is **baked into the scene**. If you change the layout of the settings panel or any popup, run **Mel-Low → Bake Doodle UI** in the Unity menu bar afterwards; it regenerates the sprites in `Assets/UI/Doodle` and saves the scene.
 
 ---
 
